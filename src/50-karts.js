@@ -50,9 +50,9 @@
       { id: "trig", name: "TRIGGERED COTY", sprite: "trig", stats: { accel: 200, max: 230, turn: 2.55, grip: 1, mass: 1 }, color: "#ffd400" },
       { id: "blankey", name: "YELLOW BLANKEY", sprite: "blankey", stats: { accel: 195, max: 225, turn: 2.8, grip: 1.1, mass: 0.95 }, color: "#ffd400" },
       { id: "fat", name: "FAT COTY", sprite: "fat", stats: { accel: 160, max: 215, turn: 2.15, grip: 0.9, mass: 1.35 }, color: "#ff5aa0" },
-      { id: "crumbcruiser", name: "CRUMB CRUISER", sprite: "crumbcruiser", stats: { accel: 188, max: 226, turn: 2.4, grip: 1, mass: 1.1 }, color: "#c8d0d8" },
-      { id: "jamhaulerR", name: "STRAWBERRY JAM", sprite: "jamhaulerR", stats: { accel: 168, max: 208, turn: 2.05, grip: 0.95, mass: 1.32 }, color: "#a31c1c" },
-      { id: "jamhaulerB", name: "BLUEBERRY JAM", sprite: "jamhaulerB", stats: { accel: 170, max: 210, turn: 2.05, grip: 0.95, mass: 1.32 }, color: "#164a8c" },
+      { id: "cyberchevy", name: "CYBERCHEVY", sprite: "cyberchevy", stats: { accel: 188, max: 226, turn: 2.4, grip: 1, mass: 1.1 }, color: "#c8d0d8" },
+      { id: "silveradoR", name: "RED SILVERADO", sprite: "silveradoR", stats: { accel: 168, max: 208, turn: 2.05, grip: 0.95, mass: 1.32 }, color: "#a31c1c" },
+      { id: "silveradoB", name: "BLUE SILVERADO", sprite: "silveradoB", stats: { accel: 170, max: 210, turn: 2.05, grip: 0.95, mass: 1.32 }, color: "#164a8c" },
       { id: "toasty", name: "MR. TOASTY", sprite: "toasty", stats: { accel: 210, max: 240, turn: 2.7, grip: 1, mass: 1 }, color: "#c8c8d0", isPlayer: true },
     ];
     /* Rivals start down the long east straight so a mid-race shot shows them ahead. */
@@ -60,9 +60,9 @@
       { back: 170, side: -32 }, /* trig */
       { back: 170, side:  32 }, /* blankey */
       { back: 118, side: -18 }, /* fat */
-      { back: 118, side:  18 }, /* crumbcruiser */
-      { back:  70, side: -30 }, /* strawberry jam hauler */
-      { back:  70, side:  30 }, /* blueberry jam hauler */
+      { back: 118, side:  18 }, /* cyberchevy */
+      { back:  70, side: -30 }, /* red silverado */
+      { back:  70, side:  30 }, /* blue silverado */
       { back: -20, side:   0 }, /* player */
     ];
     const karts = slots.map((s, i) => {
@@ -113,7 +113,6 @@
       _itemsWorld(field, dt);
       _projectiles(field, dt);
       _slicks(field, dt);
-      if (T.tickHazards) T.tickHazards(field, dt);
       _laps(field, T);
     } else {
       field.karts.forEach((k) => _coast(k, dt));
@@ -122,8 +121,6 @@
   };
 
   function _controlPlayer(k, dt) {
-    /* Test hook: let the racing AI drive the player kart (lap tests). */
-    if (G._playerAI) { _controlAI(k, dt, k, G.track); return; }
     if (G._autoDrive && G._autoDrive.pts && G._autoDrive.pts.length) {
       const w = G._autoDrive;
       const pts = w.pts;
@@ -155,7 +152,7 @@
       const sc = T.shortcut;
       const nearEnt = G.dist(k.x, k.y, sc.entry.x, sc.entry.y) < 80;
       if (!k._takeSC && !k._skipSC && nearEnt) {
-        if (k.id === "crumbcruiser" || k._wantSC) k._takeSC = true;
+        if (k.id === "cyberchevy") k._takeSC = true;
         else k._skipSC = true;
       }
       if (k._takeSC && !k._scDone) {
@@ -180,7 +177,7 @@
     const t2 = T.pointAt(k.s + 140);
     const aheadAng = Math.atan2(t2.y - target.y, t2.x - target.x);
     const bend = Math.abs(G.angWrap(aheadAng - Math.atan2(target.y - k.y, target.x - k.x)));
-    const driftBtn = k.speed > 125 && bend > 0.38 && Math.abs(err) > 0.12;
+    const driftBtn = k.speed > 140 && bend > 0.45 && Math.abs(err) > 0.15;
     let accel = true, brake = false;
     if (bend > 0.85 && k.speed > 180) { accel = false; brake = true; }
 
@@ -249,28 +246,25 @@
         k.driftDir = c.left ? -1 : 1;
         k.driftTime = 0;
         k.driftTier = 0;
-        k._driftBlend = 0;
       }
-      k._driftBlend = Math.min(1, (k._driftBlend || 0) + dt * 6.2);
       k.driftTime += dt;
-      /* 3-tier turbo: mini / super / ultra */
-      if (k.driftTime > 1.28) k.driftTier = 3;
-      else if (k.driftTime > 0.72) k.driftTier = 2;
-      else if (k.driftTime > 0.28) k.driftTier = 1;
+      if (k.driftTime > 1.35) k.driftTier = 3;
+      else if (k.driftTime > 0.78) k.driftTier = 2;
+      else if (k.driftTime > 0.32) k.driftTier = 1;
       else k.driftTier = 0;
     } else if (k.drifting) {
+      /* release turbo */
       if (k.driftTier > 0) {
-        const dur = [0, 0.48, 0.82, 1.28][k.driftTier];
+        const dur = [0, 0.42, 0.72, 1.15][k.driftTier];
         k.boostT = Math.max(k.boostT, dur);
-        k.boostKind = k.driftTier >= 3 ? "ultra" : (k.driftTier >= 2 ? "super" : "mini");
+        k.boostKind = "turbo";
         G.audio.turbo(k.driftTier);
-        _burst(k, k.driftTier >= 3 ? "glitch" : "spark", 8 + k.driftTier * 5);
+        _burst(k, k.driftTier >= 3 ? "glitch" : "spark", 6 + k.driftTier * 4);
       }
       k.drifting = false;
       k.driftTime = 0;
       k.driftTier = 0;
     }
-    if (!k.drifting) k._driftBlend = Math.max(0, (k._driftBlend || 0) - dt * 8);
 
     /* Left must decrease heading. +ang is CCW in x/z, and a Y-up chase camera
        looking along the heading has a right-vector of (-sin(ang), cos(ang)), so
@@ -280,10 +274,9 @@
       /* allow tightening / widening */
     }
     const spdN = G.clamp(Math.abs(k.speed) / 240, 0, 1);
-    const dBlend = k._driftBlend || 0;
-    const turn = st.turn * (1 + 0.62 * dBlend) * (0.48 + 0.68 * (1 - Math.abs(spdN - 0.42)));
-    k.steer = G.lerp(k.steer, steerIn, 1 - Math.pow(0.0004, dt));
-    k.ang += k.steer * turn * (k.speed >= 0 ? 1 : -1) * dt * (0.38 + spdN);
+    const turn = st.turn * (k.drifting ? 1.55 : 1) * (0.45 + 0.7 * (1 - Math.abs(spdN - 0.45)));
+    k.steer = G.lerp(k.steer, steerIn, 1 - Math.pow(0.001, dt));
+    k.ang += k.steer * turn * (k.speed >= 0 ? 1 : -1) * dt * (0.35 + spdN);
 
     if (k.rouletteT > 0) k.rouletteT -= dt;
     if (k.boostT > 0) k.boostT -= dt;
@@ -295,36 +288,29 @@
   }
 
   function _integrate(k, dt, T, field) {
+    const slip = k.drifting ? 0.72 : 0.12;
     const hx = Math.cos(k.ang), hy = Math.sin(k.ang);
-    const dBlend = k._driftBlend || 0;
-    /* Tight on-road grip; slide ramps in with the drift so entry is smooth. */
+    /* blend velocity toward facing, drifting keeps some lateral */
     const wantVx = hx * k.speed, wantVy = hy * k.speed;
-    const grip = (k.stats.grip || 1) * (1 - 0.60 * dBlend);
-    const gK = 1 - Math.pow(1 - grip * 0.9, dt * 60);
-    k.vx = G.lerp(k.vx, wantVx, gK);
-    k.vy = G.lerp(k.vy, wantVy, gK);
-    if (dBlend > 0.02 && k.driftDir) {
+    const grip = (k.stats.grip || 1) * (k.drifting ? 0.35 : 1);
+    k.vx = G.lerp(k.vx, wantVx, 1 - Math.pow(1 - grip * 0.85, dt * 60));
+    k.vy = G.lerp(k.vy, wantVy, 1 - Math.pow(1 - grip * 0.85, dt * 60));
+    /* extra lateral in drift */
+    if (k.drifting) {
       const lx = -hy, ly = hx;
-      k.vx += lx * k.driftDir * k.speed * 0.58 * dBlend * dt;
-      k.vy += ly * k.driftDir * k.speed * 0.58 * dBlend * dt;
+      k.vx += lx * k.driftDir * k.speed * 0.55 * dt;
+      k.vy += ly * k.driftDir * k.speed * 0.55 * dt;
     }
     k.x += k.vx * dt;
     k.y += k.vy * dt;
 
     const ground = T.heightAt ? T.heightAt(k.x, k.y) : 0;
-    /* Teleports (playtest placeAt, respawn) must not look like a cliff drop. */
-    if (k._px != null && (Math.abs(k.x - k._px) + Math.abs(k.y - k._py) > 60)) {
-      k._prevGround = ground;
-      if ((k.jumpId == null || k.jumpId < 0) && (k.vz || 0) <= 2) { k.alt = ground; k.vz = 0; }
-    }
-    k._px = k.x; k._py = k.y;
     /* off-road slowdown — not while airborne over a gap, lake, or off a deck */
     if ((k.alt || 0) <= ground + 0.2 && !T.onRoad(k.x, k.y) && !(T.isWater && T.isWater(k.x, k.y))) {
-      k.speed = Math.min(k.speed, 108);
-      k.speed *= 1 - 1.35 * dt;
-      if (Math.random() < 14 * dt) _burst(k, "dirt", 2);
-      k._offRoad = true;
-    } else k._offRoad = false;
+      k.speed = Math.min(k.speed, 95);
+      k.speed *= 1 - 1.6 * dt;
+      if (Math.random() < 8 * dt) _burst(k, "dirt", 1);
+    }
     /* boost pads */
     if (T.isBoost(k.x, k.y) && k.boostT < 0.7) {
       k.boostT = 0.85;
@@ -346,53 +332,27 @@
     /* simple hops off marked ramps; heightAt is the local deck / ground */
     k.alt = k.alt || 0;
     k.vz = k.vz || 0;
-    const landFromJump = function () {
-      const impact = Math.max(0, -(k.vz || 0));
-      const wasShortcut = !!k._onShortcutJump;
-      k.alt = ground;
-      k.jumpId = -1;
-      k._landImpact = impact;
-      if (k.isPlayer && G.shakeT < 0.2) G.shakeT = 0.18;
-      if (k._onShortcutJump) {
-        k._onShortcutJump = false;
-        if (T.isWater && T.isWater(k.x, k.y)) {
-          _splashRespawn(k, T);
-        } else {
-          _burst(k, "dirt", 6);
-          if (T.skipShortcutChecks) T.skipShortcutChecks(k);
-          G.shortcutT = 1.4;
-          if (k.isPlayer && G.audio && G.audio.boost) G.audio.boost();
-        }
-      } else {
-        _burst(k, impact > 18 ? "splash" : "dirt", impact > 18 ? 8 : 4);
-      }
-      /* Clean landing: a little hop and a short boost if you land straight. */
-      const heading = Math.atan2(k.vy || 0, k.vx || 0);
-      const clean = Math.abs(G.angWrap(heading - k.ang)) < 0.65 && k.spinT <= 0 && impact > 5 && impact < 80;
-      if (clean && !wasShortcut) {
-        k.boostT = Math.max(k.boostT, 0.20 + Math.min(0.14, impact * 0.003));
-        if (!k.boostKind || k.boostKind === "land") k.boostKind = "land";
-        k._cleanLand = 0.35;
-        if (k._airTrick) {
-          k.boostT = Math.max(k.boostT, 0.38);
-          k._airTrick = false;
-        }
-      }
-      if (!wasShortcut && impact > 16) {
-        k.vz = Math.min(14, impact * 0.18);
-        k.alt = ground + 0.12;
-        k._bounceLeft = 1;
-      } else {
-        k.vz = 0;
-      }
-    };
-    /* Optional jump trick: holding drift in the air gives a slightly juicier landing. */
-    if ((k.jumpId != null && k.jumpId >= 0) || (k.vz || 0) > 2 || (k.alt || 0) > ground + 1.0) {
-      if (k.drifting || (k.isPlayer && G.input && G.input.down("drift"))) k._airTrick = true;
-      k.vz -= 86 * dt;
+    if (k.alt > ground + 0.15 || k.vz > 0) {
+      k.vz -= 78 * dt;
       k.alt += k.vz * dt;
       if (k.alt <= ground) {
-        landFromJump();
+        k.alt = ground;
+        k.vz = 0;
+        k.jumpId = -1;
+        if (k.isPlayer && G.shakeT < 0.2) G.shakeT = 0.18;
+        if (k._onShortcutJump) {
+          k._onShortcutJump = false;
+          if (T.isWater && T.isWater(k.x, k.y)) {
+            _splashRespawn(k, T);
+          } else {
+            _burst(k, "dirt", 6);
+            if (T.skipShortcutChecks) T.skipShortcutChecks(k);
+            G.shortcutT = 1.4;
+            if (k.isPlayer && G.audio && G.audio.boost) G.audio.boost();
+          }
+        } else {
+          _burst(k, "dirt", 4);
+        }
       } else if (T.isWater && T.isWater(k.x, k.y)) {
         if (!k._lakeSpray) {
           k._lakeSpray = true;
@@ -406,10 +366,6 @@
       } else {
         k._lakeSpray = false;
       }
-    } else if (k.jumpId != null && k.jumpId >= 0) {
-      /* Ground rose to meet a stale jump (shortcut landing at the foot of
-         the return climb) so the airborne branch never saw alt <= ground. */
-      landFromJump();
     } else if (T.isWater && T.isWater(k.x, k.y)) {
       _splashRespawn(k, T);
     } else if (T.jumps && T.jumps.length) {
@@ -429,12 +385,7 @@
           k.jumpId = ji;
           k.vz = j.launch || 34;
           k.alt = 0.25;
-          if (j.shortcut) {
-            k._onShortcutJump = true;
-            /* Advance checks as soon as the jump is taken, not only on
-               touchdown, so a mid-air snapshot cannot miss the skip. */
-            if (T.skipShortcutChecks) T.skipShortcutChecks(k);
-          }
+          if (j.shortcut) k._onShortcutJump = true;
           _playerGlitch(k, 0.55, 0.22);
           if (j.aimX != null) {
             const want = Math.atan2(j.aimY - k.y, j.aimX - k.x);
@@ -453,20 +404,11 @@
         }
       }
     }
-    /* Follow the deck on slopes and over the crest so we do not launch
-       unless we hit a marked ramp or walk off a real gap. */
-    const drop = (k._prevGround != null) ? (k._prevGround - ground) : 0;
-    k._prevGround = ground;
-    const flying = (k.jumpId != null && k.jumpId >= 0) || (k.vz || 0) > 1.2 || (k.alt || 0) > ground + 1.2;
-    if (!flying) {
-      if (drop >= 8) {
-        k.vz = Math.min(k.vz || 0, 0) - 8;
-      } else {
-        k.alt = ground;
-        k.vz = 0;
-        k._bounceLeft = 0;
-      }
-    }
+    /* Stick to the local deck / ground unless actually jumping. */
+    /* Stick to a falling deck (Tide Run downhill) as well as flat ground.
+       A 2.4-unit window covers one physics step on a ~0.26 slope at race speed. */
+    const stick = (G.track && G.track.heightAt) ? 2.4 : 0.2;
+    if ((k.jumpId == null || k.jumpId < 0) && (k.vz || 0) <= 0 && (k.alt || 0) <= ground + stick) k.alt = ground;
     const total = T.total;
     /* progress: laps * total + s, with wrap care vs nextCheck handled in _laps */
     k.progress = k.laps * total + k.s;
@@ -535,24 +477,13 @@
           a.y -= ny * overlap * (mb / (ma + mb));
           b.x += nx * overlap * (ma / (ma + mb));
           b.y += ny * overlap * (ma / (ma + mb));
-          const rel = ((b.vx || 0) - (a.vx || 0)) * nx + ((b.vy || 0) - (a.vy || 0)) * ny;
-          if (rel < 0) {
-            const rest = 0.16;
-            let jImp = -(1 + rest) * rel / (1 / ma + 1 / mb);
-            /* A bump should shove you, not slam the brakes. */
-            const cap = 58;
-            if (jImp > cap) jImp = cap;
-            if (jImp < -cap) jImp = -cap;
-            a.vx = (a.vx || 0) - (jImp / ma) * nx; a.vy = (a.vy || 0) - (jImp / ma) * ny;
-            b.vx = (b.vx || 0) + (jImp / mb) * nx; b.vy = (b.vy || 0) + (jImp / mb) * ny;
-            a.speed = Math.hypot(a.vx, a.vy) * Math.sign(a.speed || 1);
-            b.speed = Math.hypot(b.vx, b.vy) * Math.sign(b.speed || 1);
-            a._bumped = 0.2; b._bumped = 0.2;
-          }
+          const bump = 30;
+          a.vx -= nx * bump / ma; a.vy -= ny * bump / ma;
+          b.vx += nx * bump / mb; b.vy += ny * bump / mb;
           if (a.id === "trig") a.rage = Math.min(1, a.rage + 0.08);
           if (b.id === "trig") b.rage = Math.min(1, b.rage + 0.08);
           const ids = a.id + " " + b.id;
-          if ((a.isPlayer || b.isPlayer) && /jamhauler/.test(ids)) {
+          if ((a.isPlayer || b.isPlayer) && /silverado/.test(ids)) {
             G.ohYeahT = Math.max(G.ohYeahT || 0, 1.1);
             G.shakeT = Math.max(G.shakeT || 0, 0.35);
             if (G.audio && G.audio.hit) G.audio.hit();
@@ -665,16 +596,6 @@
       } else {
         const nxt = checks[k.nextCheck % n];
         if (G.dist(k.x, k.y, nxt.x, nxt.y) < 90) grantCheck(k);
-        else if (T.skippable && T.skippable[k.nextCheck % n]) {
-          /* TKS kit shortcuts: the bypassed checks are skipped once the kart
-             reaches the first regular check after the shortcut exit. */
-          let j = k.nextCheck, guard = 0;
-          while (T.skippable[j % n] && guard < n) { j++; guard++; }
-          const c = checks[j % n];
-          if ((j % n) !== 0 && G.dist(k.x, k.y, c.x, c.y) < 90) {
-            while (k.nextCheck <= j) grantCheck(k);
-          }
-        }
       }
       k._alongStart = along;
       /* progress used for placing: laps + fraction around track, using s but
@@ -734,7 +655,6 @@
       });
     }
   }
-  G.burstAt = _burstAt;
   function _particles(field, dt) {
     field.particles = field.particles.filter((p) => {
       p.x += p.vx * dt; p.y += p.vy * dt;
@@ -749,10 +669,7 @@
 
   function _splashRespawn(k, T) {
     const sc = T.shortcut;
-    const fromSC = !!k._onShortcutJump;
-    /* Only the shortcut jump may respawn at the landing and skip checks.
-       A wide RAB entry that clips the water used to teleport across the hairpin. */
-    const p = (fromSC && sc && sc.landing) ? T.pointAt(sc.landing.s) : T.pointAt(k.s || 0);
+    const p = (sc && sc.landing) ? T.pointAt(sc.landing.s) : T.pointAt(k.s || 0);
     k.x = p.x; k.y = p.y;
     k.ang = Math.atan2(p.dy, p.dx);
     k.speed = 75;
@@ -764,7 +681,7 @@
     _burst(k, "splash", 18);
     if (k.isPlayer) G.shakeT = Math.max(G.shakeT || 0, 0.35);
     if (G.audio && G.audio.hit) G.audio.hit();
-    if (fromSC && T.skipShortcutChecks) T.skipShortcutChecks(k);
+    if (T.skipShortcutChecks) T.skipShortcutChecks(k);
   }
 
   function _dealershipSmash(field) {

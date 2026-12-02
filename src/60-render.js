@@ -34,8 +34,8 @@
     renderer.toneMapping = THREE().NoToneMapping;
     renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = (G.isReal && G.isReal()) ? THREE().PCFSoftShadowMap : THREE().PCFShadowMap;
-    renderer.setClearColor((G.isReal && G.isReal()) ? 0xc8c0b0 : 0xd08098, 1);
+    renderer.shadowMap.type = THREE().PCFShadowMap; /* crisp cel shadow edge */
+    renderer.setClearColor(0xd08098, 1);
     G.renderer = renderer;
     G.hud = hud;
     G.hctx = hctx;
@@ -52,11 +52,9 @@
     _lights();
     const env = _makeEnv();
     G.envMap = env;
-    if (G.isReal && G.isReal() && scene) scene.environment = env;
     const mats = G.buildMaterials(env);
     G.setMaterialEnv(mats, env);
     _sky(mats);
-    if (G.isReal && G.isReal() && G.applyRealLights) G.applyRealLights((G.track && G.track.theme) || "suburb");
     _ensureWorldRoot();
     _groundAndTrack(mats);
     _props(mats);
@@ -70,8 +68,6 @@
     _fx(mats);
     if (G.applyTrackPalette) G.applyTrackPalette(G.track && G.track.theme);
     if (G.populateGraffiti) G.populateGraffiti(G._worldRoot || scene, G.track);
-    if (G.dressRealProp && G._worldRoot) G.dressRealProp(G._worldRoot);
-    if (G.addWetSandAndFoam && G._worldRoot) G.addWetSandAndFoam(G._worldRoot);
     padGroup = G.buildStudioPad(mats);
     padGroup.visible = false;
     scene.add(padGroup);
@@ -116,9 +112,6 @@
   }
 
   function _makeEnv() {
-    if (G.isReal && G.isReal() && G.makeSkyEnv) {
-      return G.makeSkyEnv(renderer, (G.track && G.track.theme) || "suburb", G.timeOfDay || "day");
-    }
     /* Neutral studio room so brushed stainless doesn't pick up pink/magenta */
     const pmrem = new (THREE().PMREMGenerator)(renderer);
     const sc = new (THREE().Scene)();
@@ -161,15 +154,9 @@
     scene.add(skyRoot);
     G._skyRoot = skyRoot;
     const theme = (G.track && G.track.theme) || "suburb";
-    const realSky = G.isReal && G.isReal();
-    const geo = new (THREE().SphereGeometry)(900, realSky ? 64 : 32, realSky ? 48 : 20);
-    const skyMap = (realSky && G.makeRealSkyTexture)
-      ? G.makeRealSkyTexture(theme, G.timeOfDay || "day")
-      : (G.makeComicSkyTexture ? G.makeComicSkyTexture(theme) : null);
-    const mat = (realSky && G.makeRealSkyMaterial)
-      ? G.makeRealSkyMaterial(G.timeOfDay || "day")
-      : new (THREE().MeshBasicMaterial)({
-      map: skyMap,
+    const geo = new (THREE().SphereGeometry)(900, 32, 20);
+    const mat = new (THREE().MeshBasicMaterial)({
+      map: G.makeComicSkyTexture ? G.makeComicSkyTexture(theme) : null,
       side: THREE().BackSide,
       depthWrite: false,
       fog: false,
@@ -202,31 +189,14 @@
     if (G.buildStylizedClouds) {
       G._comicClouds = G.buildStylizedClouds(theme);
       skyRoot.add(G._comicClouds);
-      if (G.isReal && G.isReal()) G._comicClouds.visible = false;
     }
-    if (G._skyStars && G.isReal && G.isReal()) G._skyStars.visible = (G.timeOfDay === "night");
-    if (G._moon && G.isReal && G.isReal()) G._moon.visible = (G.timeOfDay === "night" || G.timeOfDay === "dusk");
   }
 
   function _ensureWorldRoot() {
     if (G._worldRoot) {
       scene.remove(G._worldRoot);
-      /* Free GPU memory from the old track: geometry, materials and their maps
-         (track switches in a Grand Prix would otherwise pile up sign and art textures).
-         Shared materials/textures re-upload on next use, so disposing them is safe. */
-      const seen = new Set();
       G._worldRoot.traverse(function (o) {
         if (o.geometry) o.geometry.dispose();
-        const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
-        ms.forEach(function (m) {
-          if (seen.has(m)) return;
-          seen.add(m);
-          ["map", "emissiveMap", "roughnessMap", "metalnessMap", "normalMap", "bumpMap", "alphaMap", "aoMap"].forEach(function (k) {
-            const t = m[k];
-            if (t && !seen.has(t)) { seen.add(t); t.dispose(); }
-          });
-          m.dispose();
-        });
       });
     }
     G._worldRoot = new (THREE().Group)();
@@ -246,10 +216,7 @@
   function _populateTheme() {
     const mats = G.mats;
     const root = G._worldRoot || scene;
-    const kit = G.track && G.KIT_THEMES && G.KIT_THEMES[G.track.theme];
-    if (kit && kit.populate) {
-      kit.populate(root, mats, G.track);
-    } else if (G.track && G.track.theme === "graveyard") {
+    if (G.track && G.track.theme === "graveyard") {
       if (G.populateGraveyardHorizon) G.populateGraveyardHorizon(root, mats, G.track);
     } else if (G.track && G.track.theme === "coast") {
       if (G.populateSurfCity) G.populateSurfCity(root, mats, G.track);
@@ -257,8 +224,6 @@
       if (G.populateHorizon) G.populateHorizon(root, mats, G.track);
       if (G.populateBirds) G.populateBirds(root, G.track);
     }
-    if (G.scatterRealGrass && !(kit && kit.noGrass)) G.scatterRealGrass(root, G.track);
-    if (G.dressDensity) G.dressDensity(root, mats, G.track);
   }
   G.rebuildTrackWorld = function () {
     if (itemMeshes && itemMeshes.length) {
@@ -270,8 +235,6 @@
       dealershipGroup = null;
       G.dealershipGroup = null;
     }
-    G._kitTick = null;
-    G._densityTick = null;
     _ensureWorldRoot();
     _groundAndTrack(G.mats);
     _props(G.mats);
@@ -280,37 +243,14 @@
     _shortcutWorld(G.mats);
     if (G.applyTrackPalette) G.applyTrackPalette(G.track && G.track.theme);
     if (G.populateGraffiti) G.populateGraffiti(G._worldRoot || scene, G.track);
-    if (G.dressRealProp && G._worldRoot) G.dressRealProp(G._worldRoot);
-    if (G.addWetSandAndFoam && G._worldRoot) G.addWetSandAndFoam(G._worldRoot);
     G._mini = null;
-  };
-  /* Title cards: every track plus the Grand Prix (all tracks in a row). */
-  G.titleCards = function () {
-    const list = (G.TRACK_CATALOG || []).slice();
-    list.push({ id: "grandprix", name: "Grand Prix", short: "Grand Prix", gp: true, laps: list.length });
-    return list;
   };
   G.selectTrack = function (id) {
     if (G.thawCam) G.thawCam();
     if (!id || !G.buildTrack) return;
-    if (id === "grandprix") {
-      const first = (G.TRACK_CATALOG && G.TRACK_CATALOG[0] && G.TRACK_CATALOG[0].id) || "suburb";
-      G.selectTrack(first);
-      G.cupPick = true;
-      return G.track;
-    }
-    G.cupPick = false;
     if (G.trackId === id && G.track) return G.track;
     G.buildTrack(id);
     if (G.race) G.race.laps = (G.track && G.track.laps) || 3;
-    /* TKS: each track brings its own time of day (Prize Floor is a night race). */
-    if (G.isReal && G.isReal() && G.setTimeOfDay) {
-      const tod = (G.track && G.track.tod) || "day";
-      if (tod !== (G.timeOfDay || "day") || G._todTheme !== (G.track && G.track.theme)) {
-        G._todTheme = G.track && G.track.theme;
-        G.setTimeOfDay(tod);
-      }
-    }
     if (G.rebuildTrackWorld) G.rebuildTrackWorld();
     if (G.field) G.resetRace(G.field);
     else if (G.makeField) G.field = G.makeField();
@@ -318,11 +258,10 @@
     return G.track;
   };
   G.cycleTrack = function (dir) {
-    const list = G.titleCards ? G.titleCards() : (G.TRACK_CATALOG || []);
+    const list = G.TRACK_CATALOG || [];
     if (!list.length) return;
     let i = 0;
-    const cur = G.cupPick ? "grandprix" : G.trackId;
-    for (let k = 0; k < list.length; k++) if (list[k].id === cur) i = k;
+    for (let k = 0; k < list.length; k++) if (list[k].id === G.trackId) i = k;
     i = (i + (dir || 1) + list.length) % list.length;
     return G.selectTrack(list[i].id);
   };
@@ -334,29 +273,19 @@
     const Tck = G.track;
     /* Hand-drawn comic ground: hatched grass / dirt, palette per track */
     const gy = Tck.theme === "graveyard";
-    const real = G.isReal && G.isReal();
-    const kitG = G.KIT_THEMES && G.KIT_THEMES[Tck.theme];
-    const grassTex = (kitG && kitG.groundTex) ? kitG.groundTex(real) : real && G.makeRealGrassTexture
-      ? G.makeRealGrassTexture(Tck.theme)
-      : (G.makeComicGrassTexture ? G.makeComicGrassTexture(Tck.theme) : mats.grass.map);
+    const grassTex = G.makeComicGrassTexture ? G.makeComicGrassTexture(Tck.theme) : mats.grass.map;
     if (grassTex) {
       grassTex.wrapS = grassTex.wrapT = THREE().RepeatWrapping;
-      grassTex.repeat.set(real ? 14 : 28, real ? 14 : 28);
-      if (G.applyAniso) G.applyAniso(grassTex);
+      grassTex.repeat.set(28, 28);
     }
     const grassMat = mats.grass.clone();
     grassMat.map = grassTex;
     grassMat.color.set(0xffffff);
     grassMat.gradientMap = G._toonGrad || grassMat.gradientMap;
-    if (real) {
-      grassMat.roughness = 0.95;
-      grassMat.metalness = 0;
-      grassMat.envMapIntensity = 0.08;
-    }
     const grass = new (THREE().Mesh)(new (THREE().PlaneGeometry)(Tck.size, Tck.size, 1, 1), grassMat);
     grass.rotation.x = -Math.PI / 2;
     grass.position.set(Tck.size / 2, 0, Tck.size / 2);
-    grass.receiveShadow = !!real;
+    grass.receiveShadow = false;
     wadd(grass);
 
     const path = Tck.path;
@@ -371,15 +300,15 @@
       const p = path[i];
       const nx = -p.dy, ny = p.dx;
       const y = _hy(Tck, p.x, p.y, 0.06);
-      const shade = real ? 1 : 0.92 + 0.06 * ((i >> 2) & 1);
+      const shade = 0.92 + 0.06 * ((i >> 2) & 1);
       /* shoulder */
       /* road */
       const l = [p.x + nx * half, y, p.y + ny * half];
       const r = [p.x - nx * half, y, p.y - ny * half];
       pos.push(l[0], l[1], l[2], r[0], r[1], r[2]);
-      col.push(shade, shade, shade, shade, shade, shade);
-      const v = real ? (p.s || i) : (p.s || i) / 14;
-      const u1 = real ? 1 : (half * 2) / 14;
+      col.push(shade, shade, shade + 0.04, shade, shade, shade + 0.04);
+      const v = (p.s || i) / 14;
+      const u1 = (half * 2) / 14;
       uv.push(0, v, u1, v);
     }
     for (let i = 0; i < path.length; i++) {
@@ -392,43 +321,24 @@
     roadG.setAttribute("color", new (THREE().Float32BufferAttribute)(col, 3));
     roadG.setAttribute("uv", new (THREE().Float32BufferAttribute)(uv, 2));
     roadG.setIndex(idx);
-    if (real) {
-      const nrm = new Float32Array((pos.length / 3) * 3);
-      for (let i = 0; i < nrm.length; i += 3) { nrm[i] = 0; nrm[i + 1] = 1; nrm[i + 2] = 0; }
-      roadG.setAttribute("normal", new (THREE().Float32BufferAttribute)(nrm, 3));
-    } else {
-      roadG.computeVertexNormals();
-    }
-    const roadTex = (real && G.makeRealAsphaltTexture)
-      ? G.makeRealAsphaltTexture()
-      : (mats.asphalt && mats.asphalt.map ? mats.asphalt.map.clone() : null);
-    if (roadTex && !real) {
-      roadTex.wrapS = roadTex.wrapT = THREE().RepeatWrapping;
-      roadTex.repeat.set(1, 1);
-    }
-    const roadM = (real && G.makeRealRoadMaterial)
-      ? G.makeRealRoadMaterial()
-      : (real
-      ? new (THREE().MeshStandardMaterial)({
-          color: 0x3c3b39, vertexColors: false, roughness: 0.96, metalness: 0.0, envMapIntensity: 0.02,
-        })
-      : new (THREE().MeshToonMaterial)({
+    roadG.computeVertexNormals();
+    const roadTex = mats.asphalt && mats.asphalt.map ? mats.asphalt.map.clone() : null;
+    if (roadTex) { roadTex.wrapS = roadTex.wrapT = THREE().RepeatWrapping; roadTex.repeat.set(1, 1); }
+    const roadM = new (THREE().MeshToonMaterial)({
       color: 0xffffff, map: roadTex, vertexColors: true, gradientMap: G._toonGrad || null,
-    }));
+    });
     const road = new (THREE().Mesh)(roadG, roadM);
-    road.receiveShadow = !!real;
+    road.receiveShadow = false;
     road.userData.trackRibbon = true;
     wadd(road);
 
-    /* Curbs: cartoon gold/black in cel; weathered concrete + faint paint in real. */
+    /* bold yellow/black cartoon curbs: per-segment verts so stripes stay hard */
     const cPos = [], cCol = [], cIdx = [];
     let vi = 0;
     for (let i = 0; i < path.length; i++) {
       const p = path[i], q = path[(i + 1) % path.length];
       const gold = ((p.s / 12) | 0) % 2 === 0;
-      const cr = real ? (gold ? 0.62 : 0.55) : (gold ? 1 : 0.07);
-      const cg = real ? (gold ? 0.58 : 0.54) : (gold ? 0.84 : 0.08);
-      const cb = real ? (gold ? 0.42 : 0.50) : (gold ? 0.05 : 0.16);
+      const cr = gold ? 1 : 0.07, cg = gold ? 0.84 : 0.08, cb = gold ? 0.05 : 0.16;
       [1, -1].forEach((side) => {
         const pts = [p, q].map((r) => {
           const nx = -r.dy, ny = r.dx;
@@ -490,44 +400,7 @@
     const inkCurb = new (THREE().Mesh)(inkG, new (THREE().MeshBasicMaterial)({ color: 0x0a0a0c }));
     inkCurb.userData.isOutline = true;
     inkCurb.userData.trackRibbon = true;
-    if (!real) wadd(inkCurb);
-
-    if (real) {
-      /* Sand/concrete shoulders just outside the curb. */
-      const spos = [], suv = [], sidx = [];
-      const shW = 10;
-      for (let i = 0; i < path.length; i++) {
-        const p = path[i];
-        const nx = -p.dy, ny = p.dx;
-        const y = _hy(Tck, p.x, p.y, 0.03);
-        const along = p.s || i;
-        [1, -1].forEach(function (side, si) {
-          const i0 = (half + 3.2) * side, i1 = (half + 3.2 + shW) * side;
-          spos.push(p.x + nx * i0, y, p.y + ny * i0, p.x + nx * i1, y, p.y + ny * i1);
-          suv.push(0, along * 0.04, 1, along * 0.04);
-        });
-      }
-      for (let i = 0; i < path.length; i++) {
-        const n = ((i + 1) % path.length);
-        const base = i * 4, nb = n * 4;
-        sidx.push(base, nb, base + 1, base + 1, nb, nb + 1);
-        sidx.push(base + 2, nb + 2, base + 3, base + 3, nb + 2, nb + 3);
-      }
-      const sG = new (THREE().BufferGeometry)();
-      sG.setAttribute("position", new (THREE().Float32BufferAttribute)(spos, 3));
-      sG.setAttribute("uv", new (THREE().Float32BufferAttribute)(suv, 2));
-      sG.setIndex(sidx);
-      sG.computeVertexNormals();
-      const sandTex = G.makeRealSandTexture ? G.makeRealSandTexture() : null;
-      const shMat = new (THREE().MeshStandardMaterial)({
-        color: 0xc4b48a, map: sandTex, roughness: 0.95, metalness: 0, envMapIntensity: 0.05,
-      });
-      if (sandTex) { sandTex.wrapS = sandTex.wrapT = THREE().RepeatWrapping; if (G.applyAniso) G.applyAniso(sandTex); }
-      const shoulder = new (THREE().Mesh)(sG, shMat);
-      shoulder.receiveShadow = true;
-      shoulder.userData.trackRibbon = true;
-      wadd(shoulder);
-    }
+    wadd(inkCurb);
 
     /* Center dashes: painted-on planes, not chunky gold boxes (those read as a
        stray yellow hitch when a dash sits under the chase-view bumper). */
@@ -537,7 +410,7 @@
     dashes.receiveShadow = false;
     const dummy = new (THREE().Object3D)();
     let di = 0;
-    if (Tck.noCenterDashes || real) {
+    if (Tck.noCenterDashes) {
       dashes.count = 0;
     } else
     for (let s = 0; s < Tck.total && di < 220; s += 22) {
@@ -569,48 +442,17 @@
     wadd(chk);
     G._startCheckers = chk;
 
-    /* Boost pads: inset well + glowing chevron arrows (not a flat cyan slab). */
+    /* glowing boost pads */
     Tck.boosts.forEach((b) => {
       const p = Tck.pointAt(b.s);
       const g = new (THREE().Group)();
-      if (real) {
-        const well = new (THREE().Mesh)(
-          new (THREE().BoxGeometry)(28, 0.18, 26),
-          new (THREE().MeshStandardMaterial)({
-            color: 0x16181a, roughness: 0.92, metalness: 0.04, emissive: 0x041018, emissiveIntensity: 0.25,
-          })
-        );
-        well.position.y = -0.04;
-        well.receiveShadow = true;
-        g.add(well);
-        const lip = new (THREE().Mesh)(
-          new (THREE().BoxGeometry)(29.2, 0.1, 27.2),
-          new (THREE().MeshStandardMaterial)({ color: 0x3a3c3e, roughness: 0.7, metalness: 0.08 })
-        );
-        lip.position.y = 0.02;
-        g.add(lip);
-      }
-      const shape = new (THREE().Shape)();
-      const w = real ? 10 : 9, d = real ? 5.2 : 5, th = real ? 2.6 : 2.4;
-      shape.moveTo(-w, -d * 0.15);
-      shape.lineTo(0, d);
-      shape.lineTo(w, -d * 0.15);
-      shape.lineTo(w - th, -d * 0.15 - th * 0.7);
-      shape.lineTo(0, d - th);
-      shape.lineTo(-w + th, -d * 0.15 - th * 0.7);
-      shape.closePath();
-      const chevGeo = new (THREE().ShapeGeometry)(shape);
       const mat = new (THREE().MeshStandardMaterial)({
-        color: real ? 0xb8eef5 : 0x00f0ff,
-        emissive: real ? 0x2ec4d8 : 0x00f0ff,
-        emissiveIntensity: real ? 0.95 : 1.4,
-        roughness: 0.35, metalness: 0.15,
-        transparent: true, opacity: real ? 0.92 : 0.85,
+        color: 0x00f0ff, emissive: 0x00f0ff, emissiveIntensity: 1.4, roughness: 0.3, transparent: true, opacity: 0.85,
       });
       for (let row = 0; row < 3; row++) {
-        const chev = new (THREE().Mesh)(chevGeo, mat);
+        const chev = new (THREE().Mesh)(new (THREE().PlaneGeometry)(18, 6), mat);
         chev.rotation.x = -Math.PI / 2;
-        chev.position.set(0, 0.12, -row * (real ? 7.4 : 7));
+        chev.position.set(0, 0.14, -row * 7);
         g.add(chev);
       }
       g.position.set(p.x, _hy(Tck, p.x, p.y, 0), p.y);
@@ -705,7 +547,7 @@
       }
     });
     /* suburban houses with lit windows, close enough to read from the racing line */
-    if (Tck.theme !== "suburb") return;
+    if (Tck.theme === "graveyard" || Tck.theme === "coast") return;
     for (let i = 0; i < 18; i++) {
       const pct = (i + 0.2) / 18;
       const side = i % 2 ? 1 : -1;
@@ -740,7 +582,7 @@
 
   function _shortcutWorld(mats) {
     const Tck = G.track;
-    if (!Tck || Tck.theme !== "suburb") return;
+    if (!Tck || Tck.theme === "graveyard" || Tck.theme === "coast") return;
     const THREE = window.THREE;
     const lakes = Tck.lakes || [];
     G._lakeRipples = [];
@@ -1017,40 +859,10 @@
     if (G.spawnDust) G.spawnDust(wx, wy || 4, wz, 18);
   };
 
-  G.hudLayout = function () {
-    let w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
-    if (window.visualViewport && visualViewport.width && visualViewport.height) {
-      w = Math.max(1, visualViewport.width);
-      h = Math.max(1, visualViewport.height);
-    }
-    if (hud) {
-      const r = hud.getBoundingClientRect();
-      if (r.width > 1 && r.height > 1) { w = r.width; h = r.height; }
-    }
-    const s = Math.min(w / HW, h / HH);
-    return {
-      cssW: w, cssH: h, s,
-      ox: (w - HW * s) / 2,
-      oy: (h - HH * s) / 2,
-      dpr: (hud && w) ? (hud.width / w) : 1,
-      portrait: h > w * 1.12,
-    };
-  };
-
   G.fit = function () {
-    if (G._fitting) return;
-    G._fitting = true;
-    try { G._fitInner(); }
-    finally { G._fitting = false; }
-  };
-  G._fitInner = function () {
     const canvas = document.getElementById("c");
     const pr = Math.min(window.devicePixelRatio || 1, 1.75);
-    let w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
-    if (window.visualViewport && visualViewport.width && visualViewport.height) {
-      w = Math.max(1, Math.round(visualViewport.width));
-      h = Math.max(1, Math.round(visualViewport.height));
-    }
+    const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
     if (renderer) {
       renderer.setPixelRatio(pr);
       renderer.setSize(w, h, false);
@@ -1078,18 +890,12 @@
     const gnd = (G.track && G.track.heightAt) ? G.track.heightAt(k.x, k.y) : 0;
     const alt = (k.alt || 0) - gnd;
     const now = performance.now() / 1000;
-    if (k._landImpact > 0) {
-      u.sqT0 = now;
-      u.sqAmp = Math.min(0.48, 0.16 + k._landImpact * 0.009);
-      k._landImpact = 0;
-    } else if (u.prevAlt != null && u.prevAlt > 1.2 && alt <= 0.3) {
-      u.sqT0 = now; u.sqAmp = Math.min(0.36, 0.14 + u.prevAirT * 0.28);
-    }
+    if (u.prevAlt != null && u.prevAlt > 1.2 && alt <= 0.3) { u.sqT0 = now; u.sqAmp = Math.min(0.32, 0.12 + u.prevAirT * 0.25); }
     if ((k.spinT || 0) > 0 && !(u.prevSpin > 0)) { u.sqT0 = now; u.sqAmp = 0.26; }
     u.prevAirT = alt > 0.6 ? (u.prevAirT || 0) + 1 / 60 : 0;
     u.prevAlt = alt; u.prevSpin = k.spinT || 0;
     let sy = 1, sx = 1;
-    if (alt > 1.2) { sy = 1.14; sx = 0.90; } /* stretch in the air */
+    if (alt > 1.2) { sy = 1.07; sx = 0.96; } /* stretch in the air */
     if (u.sqT0 != null) {
       const e = now - u.sqT0;
       if (e < 0.45) {
@@ -1123,68 +929,16 @@
         m.userData.rageLight.material.emissiveIntensity = 0.6 + (k.rage || 0) * 2.5;
       }
       if (m.userData.roofBar && k.isPlayer) {
-        const lb = k.boostT > 0 && k.boostKind === "lightbar";
-        m.userData.roofBar.material.emissiveIntensity = lb ? 16 : 5;
-        if (!m.userData.barHalo) {
-          const halo = new (THREE().Mesh)(
-            new (THREE().SphereGeometry)(2.4, 10, 8),
-            new (THREE().MeshBasicMaterial)({ color: 0xb8e8ff, transparent: true, opacity: 0, depthWrite: false, fog: false })
-          );
-          halo.userData.noOutline = true;
-          m.userData.roofBar.add(halo);
-          m.userData.barHalo = halo;
-        }
-        m.userData.barHalo.material.opacity = lb ? 0.42 : 0.0;
-        m.userData.barHalo.scale.setScalar(lb ? 1.5 + Math.sin(t * 22) * 0.18 : 0.2);
+        m.userData.roofBar.material.emissiveIntensity = k.boostT > 0 && k.boostKind === "lightbar" ? 8 : 4;
       }
       const fl = flameMeshes.get(k.id);
       if (fl) {
         const on = !!(k.boostT > 0.05);
         fl.visible = on;
         if (!on) fl.scale.set(0, 0, 0);
-        else {
-          const kindBoost = k.boostKind === "ultra" ? 0.85 : k.boostKind === "super" ? 0.45 : k.boostKind === "lightbar" ? 0.7 : 0.15;
-          fl.scale.set(1.05 + kindBoost * 0.15, 1, 0.9 + Math.sin(t * 32) * 0.28 + kindBoost);
-        }
+        else fl.scale.set(1, 1, 1);
+        if (on) fl.scale.z = 0.8 + Math.sin(t * 30) * 0.25 + (k.boostKind === "lightbar" ? 0.5 : 0);
       }
-      /* Soft grounded contact shadow under every kart (fades in air). */
-      let sh = contactShadows.get(k.id);
-      if (!sh) {
-        const realSh = G.isReal && G.isReal();
-        const shMap = (realSh && G.makeContactShadowTex) ? G.makeContactShadowTex() : null;
-        sh = new (THREE().Mesh)(
-          shMap ? new (THREE().PlaneGeometry)(16, 10) : new (THREE().CircleGeometry)(7.2, 18),
-          new (THREE().MeshBasicMaterial)({
-            color: realSh ? 0x0a0a0a : 0x1a1430,
-            map: shMap || null,
-            transparent: true, opacity: realSh ? 0.72 : 0.34,
-            depthWrite: false, fog: false, toneMapped: false,
-          })
-        );
-        sh.rotation.x = -Math.PI / 2;
-        sh.userData.noOutline = true;
-        sh.userData.realContact = realSh;
-        sh.frustumCulled = false;
-        sh.renderOrder = 2;
-        scene.add(sh);
-        contactShadows.set(k.id, sh);
-      }
-      const gndS = (G.track && G.track.heightAt) ? G.track.heightAt(k.x, k.y) : 0;
-      const airS = Math.max(0, (k.alt || 0) - gndS);
-      /* Shrink and fade with height; gone by ~14 units of air. */
-      const ss = Math.max(0, 1 - airS * 0.07);
-      sh.position.set(k.x, gndS + 0.08, k.y);
-      sh.rotation.set(-Math.PI / 2, 0, -(k.ang || 0));
-      if (sh.userData.realContact) {
-        sh.scale.set(Math.max(0.25, ss) * 1.2, Math.max(0.25, ss) * 1.2, 1);
-        sh.material.opacity = (m.visible === false ? 0 : 0.9 * ss);
-      } else {
-        sh.scale.set(Math.max(0.18, ss) * 1.15, Math.max(0.18, ss) * 0.72, 1);
-        sh.material.opacity = (m.visible === false ? 0 : 0.34 * ss);
-      }
-      sh.castShadow = false;
-      sh.receiveShadow = false;
-      sh.visible = m.visible !== false && ss > 0.05;
       if (m.userData.tag) {
         /* Tiny labels only; hide the player's own and keep rivals off during tight chase. */
         m.userData.tag.visible = false;
@@ -1310,14 +1064,6 @@
       const bot = r.yBot != null ? r.yBot : 14.5;
       return Math.min(h, bot - 2.2);
     }
-    /* On a high-rise descent the deck behind the truck is higher than the
-       camera's default height; lift so the lens stays above the roadway. */
-    function deckClearance(x, z, h) {
-      if (!deckFollow || !T.heightAt) return h;
-      const deck = T.heightAt(x, z) || 0;
-      if (deck < 2) return h;
-      return Math.max(h, deck + 10);
-    }
 
     /* Pull in if a graffiti/underpass wall sits between camera and truck;
        duck if the camera path is under a roof slab. */
@@ -1328,13 +1074,10 @@
       let h = height;
       for (let i = 0; i <= 6; i++) {
         const u = i / 6;
-        const sx = p.x - fx * b * u, sz = p.y - fz * b * u;
-        h = roofClearance(sx, sz, h);
-        h = deckClearance(sx, sz, h);
+        h = roofClearance(p.x - fx * b * u, p.y - fz * b * u, h);
       }
       /* Look a little behind the desired cam so we duck before hitting the lip. */
       h = roofClearance(cx - fx * 14, cz - fz * 14, h);
-      h = deckClearance(cx - fx * 14, cz - fz * 14, h);
       if (wallHitsSeg(cx, cz, p.x, p.y, h) || propHitsSeg(cx, cz, p.x, p.y)) continue;
       back = b;
       height = h;
@@ -1348,7 +1091,7 @@
 
     const tx = p.x - fx * back;
     const tz = p.y - fz * back;
-    let ty = deckClearance(tx, tz, height);
+    let ty = height;
     const rHere = roofAt(tx, tz, 2);
     if (rHere && ty > rHere.yBot - 1.6) ty = rHere.yBot - 1.8;
 
@@ -1425,45 +1168,15 @@
   function _studioCam(field, t, close) {
     const p = field.player;
     const cx = p.x, cz = p.y;
-    const T = G.track;
-    const alt = p.alt || (T && T.heightAt ? T.heightAt(p.x, p.y) : 0) || 0;
-    /* Tide Run title: a wide hero looking up the climb, not an under-truck close-up.
-       (The start sits on the ramp; a world-Y of 8.6 used to land under the deck.) */
-    if (!close && T && T.id === "surfcity") {
-      const yaw = p.ang + Math.PI + 0.42 + Math.sin((t || 0) * 0.2) * 0.04;
-      const dist = 96;
-      studioCam.fov = 52;
-      studioCam.position.set(
-        cx + Math.cos(yaw) * dist,
-        alt + 26,
-        cz + Math.sin(yaw) * dist
-      );
-      studioCam.lookAt(
-        cx + Math.cos(p.ang) * 28,
-        alt + 14,
-        cz + Math.sin(p.ang) * 28
-      );
-      studioCam.updateProjectionMatrix();
-      if (G._sun) {
-        const sy = p.ang + 0.35;
-        G._sun.position.set(cx + Math.cos(sy) * 80, alt + 140, cz + Math.sin(sy) * 80);
-        G._sun.target.position.set(cx, alt, cz);
-        G._sun.target.updateMatrixWorld();
-        if (!G._sun.target.parent) scene.add(G._sun.target);
-      }
-      return;
-    }
     const dist = close ? 28 : 30;
     /* Front-right 3/4, slightly elevated, matching the illustration (hood on the right). */
     const yaw = p.ang + 0.78 + Math.sin((t || 0) * 0.25) * 0.03;
-    studioCam.fov = close ? 42 : 42;
     studioCam.position.set(
       cx + Math.cos(yaw) * dist,
-      (close ? 8.2 : 8.6) + alt,
+      close ? 8.2 : 8.6,
       cz + Math.sin(yaw) * dist
     );
-    studioCam.lookAt(cx + Math.cos(p.ang) * 1.0, 3.4 + alt, cz + Math.sin(p.ang) * 1.0);
-    studioCam.updateProjectionMatrix();
+    studioCam.lookAt(cx + Math.cos(p.ang) * 1.0, 3.4, cz + Math.sin(p.ang) * 1.0);
     if (G._sun) {
       const sy = p.ang + 0.35;
       G._sun.position.set(cx + Math.cos(sy) * 70, 110, cz + Math.sin(sy) * 70);
@@ -1547,8 +1260,6 @@
     if (field) _syncComicBursts(field, dt);
     if (G.tickScenery) G.tickScenery(dt, time);
     if (G.tickTideWorld) G.tickTideWorld(dt, time);
-    if (G._kitTick) G._kitTick(dt, time, field, phase);
-    if (G._densityTick) G._densityTick(dt, time);
     if (G._skyStars && G._skyStars.material) {
       G._skyStars.material.opacity = 0.65 + 0.35 * Math.sin(time * 3.2);
     }
@@ -1586,19 +1297,13 @@
     G._posterLook = (phase === "title" && camMode !== "lineup" && camMode !== "showroom" && camMode !== "freeze");
     if (G._skyRoot && activeCam) G._skyRoot.position.copy(activeCam.position);
     if (G.celSkyTick) G.celSkyTick(field, phase);
-    if (G.tickRealSky) G.tickRealSky(clockTime);
-    if (G.tickWater) G.tickWater(clockTime || time || 0);
     if (G.celPass) G.celPass(scene);
     if (G.renderPost) G.renderPost(renderer, scene, activeCam);
     else renderer.render(scene, activeCam);
     const ctx = hctx;
-    const L = G.hudLayout();
-    const dpr = L.dpr || 1;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, hud.width, hud.height);
-    /* Leave letterboxes transparent so the 3D title/race view shows through.
-       Uniform 16:9 HUD so portrait no longer stretches the menu or buttons. */
-    ctx.setTransform(dpr * L.s, 0, 0, dpr * L.s, dpr * L.ox, dpr * L.oy);
+    const pr = hud.width / HW;
+    ctx.setTransform(hud.width / HW, 0, 0, hud.height / HH, 0, 0);
+    ctx.clearRect(0, 0, HW, HH);
     ctx.imageSmoothingEnabled = false;
     if (camMode === "freeze" || G._hideHud) {
       /* photo / scenery plates — no HUD, no touch chrome, no speed lines */
@@ -1624,9 +1329,9 @@
       drawShortcut(ctx, G.shortcutT);
     }
     /* comic speed lines — ink streaks from the frame edges */
-    if (camMode !== "freeze" && !G._hideHud && field && field.player && (field.player.speed > 155 || field.player.boostT > 0) && phase === "race") {
+    if (camMode !== "freeze" && !G._hideHud && field && field.player && (field.player.speed > 170 || field.player.boostT > 0) && phase === "race") {
       const boost = field.player.boostT > 0;
-      const n = boost ? 28 : 16;
+      const n = boost ? 22 : 14;
       ctx.save();
       ctx.lineCap = "round";
       for (let i = 0; i < n; i++) {
@@ -1685,22 +1390,13 @@
 
     if (p.drifting || p.driftTier) {
       const cols = ["#6a6a70", "#00f0ff", "#ff8a00", "#ff2bd6"];
-      const names = ["", "MINI", "SUPER", "ULTRA"];
-      const dy = G.showTouch ? 100 : (HH - 70);
-      panel(ctx, HW / 2 - 126, dy, 252, 20, "rgba(12,8,14,0.85)", "#0a0a0c", 4);
+      panel(ctx, HW / 2 - 126, HH - 70, 252, 20, "rgba(12,8,14,0.85)", "#0a0a0c", 4);
       ctx.fillStyle = cols[p.driftTier] || "#00f0ff";
-      ctx.fillRect(HW / 2 - 120, dy + 6, G.clamp(p.driftTime / 1.28, 0, 1) * 240, 12);
-      if (p.driftTier) G.drawText(ctx, names[p.driftTier], HW / 2, dy - 18, cols[p.driftTier], 2, "center", true);
+      ctx.fillRect(HW / 2 - 120, HH - 64, G.clamp(p.driftTime / 1.35, 0, 1) * 240, 12);
     }
     if (p.boostT > 0) {
       panel(ctx, HW / 2 - 170, 52, 340, 36, "rgba(12,8,14,0.88)", "#ffd400", 5);
-      const bLab = p.boostKind === "lightbar" ? "850HP LIGHTBAR"
-        : p.boostKind === "ultra" ? "ULTRA BOOST"
-        : p.boostKind === "super" ? "SUPER BOOST"
-        : p.boostKind === "mini" ? "MINI BOOST"
-        : (p.boostKind === "landing" || p.boostKind === "land" || p.boostKind === "trick") ? "NICE LANDING"
-        : "BOOST";
-      G.drawText(ctx, bLab, HW / 2, 60, "#ffd400", 2, "center", true);
+      G.drawText(ctx, p.boostKind === "lightbar" ? "850HP LIGHTBAR" : "BOOST", HW / 2, 60, "#ffd400", 2, "center", true);
     }
     if (race.phase === "countdown") {
       const n = race.count;
@@ -1727,8 +1423,7 @@
   };
 
   function _minimap(ctx, field) {
-    const s = 150, ts = G.track.size;
-    const x = HW - 170, y = G.showTouch ? 56 : (HH - 170);
+    const x = HW - 170, y = HH - 170, s = 150, ts = G.track.size;
     if (G.inkPanel) G.inkPanel(ctx, x - 8, y - 8, s + 16, s + 16, "rgba(12,8,14,0.9)", "#ffd400", 5);
     else { ctx.fillStyle = "rgba(5,5,8,0.7)"; ctx.fillRect(x - 4, y - 4, s + 8, s + 8); }
     if (!G._mini) {
@@ -1798,21 +1493,19 @@
     });
 
     const pulse = 0.65 + 0.35 * Math.sin(t * 6);
-    const catalog = G.titleCards ? G.titleCards() : (G.TRACK_CATALOG || []);
-    const sel = G.cupPick ? "grandprix" : (G.trackId || "suburb");
-    const gap = catalog.length > 4 ? 10 : 14;
-    const cardW = Math.min(catalog.length > 2 ? 248 : 300, Math.floor((HW - 40 - gap * (catalog.length - 1)) / catalog.length)), cardH = 62;
+    const catalog = G.TRACK_CATALOG || [];
+    const sel = G.trackId || "suburb";
+    const cardW = catalog.length > 2 ? 248 : 300, cardH = 62, gap = 14;
     const totalW = catalog.length * cardW + (catalog.length - 1) * gap;
     const x0 = HW / 2 - totalW / 2;
     const cy = HH - 176;
-    if (!(G.showTouch && G.hudLayout && G.hudLayout().portrait)) catalog.forEach(function (tr, i) {
+    catalog.forEach(function (tr, i) {
       const x = x0 + i * (cardW + gap);
       const on = tr.id === sel;
       ctx.save();
-      const CARD = { graveyard: ["#c44a7a", "#f2d56a"], surfcity: ["#7ed0e8", "#b8e4f2"], town: ["#ffb347", "#f6d58a"],
-        prizefloor: ["#ff7ad9", "#f0c8e8"], grandprix: ["#ffffff", "#e8e4d8"] };
-      const cc = CARD[tr.id] || ["#ffe14a", "#f2d56a"];
-      ctx.fillStyle = on ? cc[0] : cc[1];
+      ctx.fillStyle = on
+        ? (tr.id === "graveyard" ? "#c44a7a" : tr.id === "surfcity" ? "#7ed0e8" : "#ffe14a")
+        : (tr.id === "surfcity" ? "#b8e4f2" : "#f2d56a");
       ctx.strokeStyle = "#0a0a0a";
       ctx.lineWidth = on ? 6 : 4;
       ctx.beginPath();
@@ -1821,18 +1514,17 @@
       ctx.stroke();
       ctx.restore();
       drawP(ctx, tr.short || tr.name, x + cardW / 2, cy + 8, {
-        size: cardW < 210 ? 19 : 22, fill: "#111", stroke: "#111", lw: 0, align: "center", fringe: 0, banner: true
+        size: 22, fill: "#111", stroke: "#111", lw: 0, align: "center", fringe: 0, banner: true
       });
-      drawP(ctx, tr.gp ? ((tr.laps || 5) + " RACES") : ((tr.laps || 3) + " LAPS"), x + cardW / 2, cy + 34, {
+      drawP(ctx, ((tr.laps || 3) + " LAPS"), x + cardW / 2, cy + 34, {
         size: 16, fill: "#111", stroke: "#111", lw: 0, align: "center", fringe: 0
       });
     });
     G._trackCards = catalog.map(function (tr, i) {
-      return { id: tr.id, name: tr.name, short: tr.short || tr.name, x: x0 + i * (cardW + gap), y: cy, w: cardW, h: cardH };
+      return { id: tr.id, x: x0 + i * (cardW + gap), y: cy, w: cardW, h: cardH };
     });
     const psW = 360, psH = 44;
-    const hideTitleChrome = G.showTouch && G.hudLayout && G.hudLayout().portrait;
-    if (!hideTitleChrome && pulse > 0.4) {
+    if (pulse > 0.4) {
       ctx.fillStyle = "#ffde00";
       ctx.strokeStyle = "#0a0a0a";
       ctx.lineWidth = 6;
@@ -1848,20 +1540,17 @@
       ? function (s, x, y, a) { G.drawPosterText(ctx, s, x, y, { size: 16, fill: "#1a1a1a", stroke: "#1a1a1a", lw: 0, align: a || "center", fringe: 0 }); }
       : function (s, x, y, a) { G.drawText(ctx, s, x, y, "#222", 2, a || "center"); };
     hint("ENTER / TAP     LEFT / RIGHT  SELECT TRACK", HW / 2, HH - 54, "center");
-    hint("CRT " + (G.crtOn ? "ON" : "OFF") + "  (C)   " + (G.quality === "low" ? "LOW" : "HIGH") + "  (Q)   " + ((G.isCel && G.isCel()) ? "CEL" : "REAL") + "  (V)", 24, HH - 32, "left");
+    hint("CRT " + (G.crtOn ? "ON" : "OFF") + "  (C)   " + (G.quality === "low" ? "LOW" : "HIGH") + "  (Q)", 24, HH - 32, "left");
     hint("CREDITS.MD", 24, HH - 14, "left");
     const current = (G.track && G.track.shortName) || "Monday Errands";
-    if (G.cupPick) hint("GRAND PRIX  " + (G.TRACK_CATALOG || []).length + " RACES", HW - 24, HH - 32, "right");
-    else hint(current.toUpperCase() + "  " + (((G.track && G.track.laps) || 3) + " LAPS"), HW - 24, HH - 32, "right");
+    hint(current.toUpperCase() + "  " + (((G.track && G.track.laps) || 3) + " LAPS"), HW - 24, HH - 32, "right");
   };
 
   G.renderFinish = function (ctx, field, race) {
     ctx.fillStyle = "rgba(8,6,10,0.72)";
     ctx.fillRect(0, 0, HW, HH);
     if (G.inkPanel) G.inkPanel(ctx, HW / 2 - 380, 28, 760, 56, "rgba(12,8,14,0.92)", "#ffd400", 7);
-    const cup = G.cup;
-    const head = cup ? ("GRAND PRIX " + (cup.idx + 1) + "/" + cup.order.length + (cup.idx + 1 >= cup.order.length ? " FINAL" : "")) : "COMMUTE COMPLETE";
-    G.drawText(ctx, head, HW / 2, 44, "#ffd400", 4, "center", true);
+    G.drawText(ctx, "COMMUTE COMPLETE", HW / 2, 44, "#ffd400", 4, "center", true);
     const order = field.karts.slice().sort((a, b) => a.place - b.place);
     order.forEach((k, i) => {
       const y = 120 + i * 52;
@@ -1869,27 +1558,10 @@
       const suf = k.place === 1 ? "ST" : k.place === 2 ? "ND" : k.place === 3 ? "RD" : "TH";
       G.drawText(ctx, k.place + suf, 120, y, "#ffd400", 3, "left");
       G.drawText(ctx, k.name, 280, y + 6, col, 2, "left");
-      if (cup) {
-        G.drawText(ctx, "+" + (cup.last[k.id] || 0), HW - 300, y + 6, "#00f0ff", 2, "right");
-        G.drawText(ctx, (cup.pts[k.id] || 0) + " PTS", HW - 80, y + 6, "#ffd400", 2, "right");
-      } else {
-        G.drawText(ctx, _fmtTime(k.finishTime || race.timer), HW - 80, y + 6, "#00f0ff", 2, "right");
-      }
+      G.drawText(ctx, _fmtTime(k.finishTime || race.timer), HW - 80, y + 6, "#00f0ff", 2, "right");
     });
     const blink = (Math.sin(G.now() * 6) * 0.5 + 0.5) > 0.25;
-    let msg = "PRESS START TO RESTART";
-    if (cup) {
-      if (cup.idx + 1 < cup.order.length) {
-        const nx = (G.TRACK_CATALOG || []).find(function (t) { return t.id === cup.order[cup.idx + 1]; });
-        msg = "PRESS START  NEXT: " + ((nx && (nx.short || nx.name)) || "").toUpperCase();
-      } else {
-        const champ = Object.keys(cup.pts).sort(function (a, b) { return cup.pts[b] - cup.pts[a]; })[0];
-        const ck = field.karts.find(function (k) { return k.id === champ; });
-        G.drawText(ctx, "CHAMPION: " + ((ck && ck.name) || champ), HW / 2, HH - 96, "#ffd400", 3, "center", true);
-        msg = "PRESS START FOR TITLE";
-      }
-    }
-    if (blink) G.drawText(ctx, msg, HW / 2, HH - 48, "#fff", 2, "center", true);
+    if (blink) G.drawText(ctx, "PRESS START TO RESTART", HW / 2, HH - 48, "#fff", 2, "center", true);
   };
 
   G.renderCRT = function (ctx) {
@@ -1904,161 +1576,32 @@
   };
 
   G.renderTouch = function (ctx, phase) {
-    const L = G.hudLayout();
-    const W = L.cssW, H = L.cssH, dpr = L.dpr || 1;
-    const pad = Math.max(12, Math.min(W, H) * 0.03);
-    const minS = 52;
-    const portrait = !!L.portrait;
     const btns = [];
-    function add(id, x, y, w, h, label, lit, extra) {
-      const b = Object.assign({ id, x, y, w, h, label, lit: !!lit }, extra || {});
-      btns.push(b);
-      return b;
-    }
-    function mapHud(hx, hy, hw, hh) {
-      return { x: L.ox + hx * L.s, y: L.oy + hy * L.s, w: hw * L.s, h: hh * L.s };
-    }
+    function add(id, x, y, w, h, label, lit) { btns.push({ id, x, y, w, h, label, lit }); }
     if (phase === "title" || phase === "finish") {
-      const cards = G._trackCards || [];
+      add("start", HW / 2 - 160, HH - 120, 320, 56, phase === "finish" ? "RESTART" : "PRESS START", true);
       if (phase === "title") {
-        if (portrait) {
-          const rowH = Math.max(minS, 58);
-          const startH = Math.max(56, 60);
-          const gap = 8;
-          const rowY = H - pad - startH - gap - rowH;
-          const catalog = G.titleCards ? G.titleCards() : (G.TRACK_CATALOG || cards);
-          const nAll = Math.max(1, catalog.length || 3);
-          const rows = nAll > 3 ? 2 : 1;
-          const n = Math.ceil(nAll / rows);
-          const cw = Math.min(160, (W - pad * 2 - gap * (n - 1)) / n);
-          const total = n * cw + (n - 1) * gap;
-          const x0 = (W - total) / 2;
-          const selId = G.cupPick ? "grandprix" : (G.trackId || "suburb");
-          catalog.forEach(function (tr, i) {
-            const on = (tr.id || tr.trackId) === selId;
-            const r = Math.floor(i / n), c = i % n;
-            add("track", x0 + c * (cw + gap), rowY - (rows - 1 - r) * (rowH + gap), cw, rowH, (tr.short || tr.name || tr.id || "").toString(), on, { trackId: tr.id });
-          });
-          add("start", W / 2 - 140, H - pad - startH, 280, startH, phase === "finish" ? "RESTART" : "PRESS START", true);
-        } else {
-          cards.forEach(function (tr) {
-            const m = mapHud(tr.x, tr.y, tr.w, tr.h);
-            m.h = Math.max(m.h, minS);
-            m.y = Math.min(m.y, H - m.h - 70);
-            add("track", m.x, m.y, m.w, m.h, tr.short || tr.name || tr.id, tr.id === (G.cupPick ? "grandprix" : (G.trackId || "suburb")), { trackId: tr.id });
-          });
-          const st = mapHud(HW / 2 - 180, HH - 118, 360, 56);
-          st.h = Math.max(st.h, 56);
-          st.w = Math.max(st.w, 240);
-          st.x = (W - st.w) / 2;
-          st.y = Math.min(Math.max(st.y, 8), H - st.h - pad);
-          add("start", st.x, st.y, st.w, st.h, "PRESS START", true);
-        }
-        add("crt", pad, pad, Math.max(88, 44), Math.max(44, 44), "CRT " + (G.crtOn ? "ON" : "OFF"), !!G.crtOn);
-        add("style", pad + 100, pad, Math.max(88, 44), Math.max(44, 44), (G.isCel && G.isCel()) ? "CEL" : "REAL", true);
-      } else {
-        add("start", W / 2 - 140, H - pad - 60, 280, 60, "RESTART", true);
+        add("left", HW / 2 - 300, HH - 188, 80, 48, "<", false);
+        add("right", HW / 2 + 220, HH - 188, 80, 48, ">", false);
       }
+      add("crt", 16, HH - 48, 140, 32, "CRT", G.crtOn);
     } else {
-      const bs = portrait ? 64 : 56;
-      const gap = 10;
-      const steerH = bs + 8, steerW = bs + 8;
-      add("left", pad, H - pad - steerH, steerW, steerH, "<", G.input.down("left"));
-      add("right", pad + steerW + gap, H - pad - steerH, steerW, steerH, ">", G.input.down("right"));
-      add("tilt", pad, H - pad - steerH - gap - 44, 108, 44, G.tiltSteer ? "TILT ON" : "TILT OFF", !!G.tiltSteer);
-      const accW = Math.max(bs * 2 + gap, 128);
-      const accH = Math.max(bs + 12, 68);
-      add("accel", W - pad - accW, H - pad - accH, accW, accH, "GAS", G.input.down("accel"));
-      const colW = (accW - gap) / 2;
-      const rowY = H - pad - accH - gap - bs;
-      add("brake", W - pad - accW, rowY, colW, bs, "BRK", G.input.down("brake"));
-      add("drift", W - pad - colW, rowY, colW, bs, "DRIFT", G.input.down("drift"));
-      add("item", W - pad - accW, rowY - gap - bs, accW, bs, "ITEM", G.input.down("item"));
+      add("left", 24, HH - 130, 100, 80, "<", G.input.down("left"));
+      add("right", 136, HH - 130, 100, 80, ">", G.input.down("right"));
+      add("brake", HW - 250, HH - 220, 100, 72, "BRK", G.input.down("brake"));
+      add("drift", HW - 140, HH - 220, 116, 72, "DRIFT", G.input.down("drift"));
+      add("item", HW - 140, HH - 320, 116, 72, "ITEM", G.input.down("item"));
+      add("accel", HW - 250, HH - 130, 226, 100, "ACCEL", G.input.down("accel"));
     }
     G.touchButtons = btns;
-
-    ctx.save();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.imageSmoothingEnabled = false;
-
-    if (portrait && G.showTouch && phase !== "title") {
-      ctx.fillStyle = "rgba(8,6,10,0.45)";
-      ctx.fillRect(0, 0, W, 28);
-      ctx.font = "600 13px Trebuchet MS, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillStyle = "#ffe48a";
-      ctx.fillText("Rotate your phone for a wider view", W / 2, 14);
-    }
-
-    if (G.showTouch && !G.touchHelp) {
-      btns.forEach(function (b) {
-        if (b.id === "helpok") return;
-        ctx.fillStyle = b.lit ? "rgba(255,212,0,0.42)" : "rgba(10,10,14,0.62)";
-        ctx.beginPath();
-        const r = 10;
-        ctx.moveTo(b.x + r, b.y);
-        ctx.arcTo(b.x + b.w, b.y, b.x + b.w, b.y + b.h, r);
-        ctx.arcTo(b.x + b.w, b.y + b.h, b.x, b.y + b.h, r);
-        ctx.arcTo(b.x, b.y + b.h, b.x, b.y, r);
-        ctx.arcTo(b.x, b.y, b.x + b.w, b.y, r);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = b.lit ? "#ffd400" : "rgba(255,255,255,0.35)";
-        ctx.lineWidth = 2;
-        ctx.stroke();
-        ctx.fillStyle = b.lit ? "#111" : "#f2f2f2";
-        ctx.font = "700 " + Math.max(14, Math.min(18, b.h * 0.32)) + "px Trebuchet MS, sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(b.label || "", b.x + b.w / 2, b.y + b.h / 2 + 1);
-      });
-    }
-
-    if (G.showTouch && G.touchHelp) {
-      ctx.fillStyle = "rgba(6,4,8,0.72)";
-      ctx.fillRect(0, 0, W, H);
-      const pw = Math.min(420, W - 24), ph = Math.min(360, H - 24);
-      const px = (W - pw) / 2, py = (H - ph) / 2;
-      ctx.fillStyle = "#f2ce3a";
-      ctx.strokeStyle = "#111";
-      ctx.lineWidth = 5;
-      ctx.fillRect(px, py, pw, ph);
-      ctx.strokeRect(px, py, pw, ph);
-      ctx.fillStyle = "#111";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "top";
-      ctx.font = "800 26px Trebuchet MS, Impact, sans-serif";
-      ctx.fillText("HOW TO PLAY", W / 2, py + 16);
-      ctx.font = "600 15px Trebuchet MS, sans-serif";
-      ctx.textAlign = "left";
-      const lines = [
-        "Steer with the arrows on the left.",
-        "Or tap TILT to steer by tilting the phone.",
-        "Hold GAS to go, BRK to slow down.",
-        "Hold DRIFT plus a direction for a turbo.",
-        "Tap ITEM when you have a pickup.",
-        "Tap a track, then PRESS START.",
-      ];
-      lines.forEach(function (line, i) {
-        ctx.fillText(line, px + 24, py + 60 + i * 28);
-      });
-      const okW = 180, okH = 52;
-      const okX = W / 2 - okW / 2, okY = py + ph - okH - 18;
-      add("helpok", 0, 0, W, H, "GOT IT", true);
-      add("helpok", okX, okY, okW, okH, "GOT IT", true);
-      ctx.fillStyle = "#111";
-      ctx.fillRect(okX, okY, okW, okH);
-      ctx.strokeStyle = "#111";
-      ctx.strokeRect(okX, okY, okW, okH);
-      ctx.fillStyle = "#f2ce3a";
-      ctx.font = "800 20px Trebuchet MS, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("GOT IT", W / 2, okY + okH / 2 + 1);
-    }
-    ctx.restore();
-    G.touchButtons = btns;
+    if (!G.showTouch) return;
+    btns.forEach((b) => {
+      ctx.fillStyle = b.lit ? "rgba(255,212,0,0.35)" : "rgba(10,10,14,0.55)";
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.strokeStyle = b.lit ? "#ffd400" : "#666";
+      ctx.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
+      G.drawText(ctx, b.label, b.x + b.w / 2, b.y + b.h / 2 - 8, b.lit ? "#fff" : "#bbb", 2, "center");
+    });
   };
 
   G.getCamMode = function () { return camMode; };
@@ -2135,46 +1678,24 @@
 
   let dustPool = [], smokePool = [], skidPool = [], fireflies = null, lampLights = [];
   let comicBurstPool = [];
-  let contactShadows = new Map();
 
   function _initExtras(mats) {
-    /* dust puffs / tire smoke — soft sprites in real, spheres in cel */
-    const realFX = G.isReal && G.isReal();
-    const puffGeo = realFX
-      ? new (THREE().PlaneGeometry)(1, 1)
-      : new (THREE().SphereGeometry)(1.2, 16, 12);
-    const dustMat = realFX
-      ? new (THREE().MeshBasicMaterial)({
-          map: G.makeSandPuffTex ? G.makeSandPuffTex() : null,
-          color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false,
-          side: THREE().DoubleSide, fog: false, toneMapped: false,
-        })
-      : new (THREE().MeshToonMaterial)({ color: 0xf4ead2, gradientMap: G.celRamp ? G.celRamp() : null });
-    const dustN = realFX ? (G.quality === "low" ? 20 : 48) : 24;
-    for (let i = 0; i < dustN; i++) {
-      const m = new (THREE().Mesh)(puffGeo, dustMat.clone ? dustMat.clone() : dustMat);
+    /* dust puffs */
+    const puffGeo = new (THREE().SphereGeometry)(1.2, 16, 12);
+    const dustMat = new (THREE().MeshToonMaterial)({ color: 0xf4ead2, gradientMap: G.celRamp ? G.celRamp() : null });
+    for (let i = 0; i < 24; i++) {
+      const m = new (THREE().Mesh)(puffGeo, dustMat);
       m.visible = false;
       m.userData.life = 0;
-      m.userData.billboard = realFX;
-      m.frustumCulled = false;
       scene.add(m);
       dustPool.push(m);
     }
     /* tire smoke */
-    const smMat = realFX
-      ? new (THREE().MeshBasicMaterial)({
-          map: G.makeSmokeSpriteTex ? G.makeSmokeSpriteTex() : null,
-          color: 0xffffff, transparent: true, opacity: 0.75, depthWrite: false,
-          side: THREE().DoubleSide, fog: false, toneMapped: false,
-        })
-      : new (THREE().MeshToonMaterial)({ color: 0xffffff, gradientMap: G.celRamp ? G.celRamp() : null });
-    const smokeN = realFX ? (G.quality === "low" ? 24 : 72) : 28;
-    for (let i = 0; i < smokeN; i++) {
-      const m = new (THREE().Mesh)(puffGeo, smMat.clone ? smMat.clone() : smMat);
+    const smMat = new (THREE().MeshToonMaterial)({ color: 0xffffff, gradientMap: G.celRamp ? G.celRamp() : null });
+    for (let i = 0; i < 28; i++) {
+      const m = new (THREE().Mesh)(puffGeo, smMat);
       m.visible = false;
       m.userData.life = 0;
-      m.userData.billboard = realFX;
-      m.frustumCulled = false;
       scene.add(m);
       smokePool.push(m);
     }
@@ -2210,8 +1731,6 @@
     }));
     scene.add(fireflies);
     G._fireflies = fireflies;
-    if (G.isReal && G.isReal()) fireflies.visible = false;
-    if (G._sparkles) G._sparkles.visible = !(G.isReal && G.isReal());
     /* comic burst sprites for drift sparks, item hits, crumbs */
     const starGeo = G.makeStarGeometry ? G.makeStarGeometry() : new (THREE().PlaneGeometry)(1, 1);
     const burstN = 80;
@@ -2227,12 +1746,6 @@
       comicBurstPool.push(m);
     }
   }
-
-  G.splashPuddle = function (wx, wz, scale) {
-    const n = G.quality === "low" ? 4 : 10;
-    G.spawnDust(wx, 1.4, wz, n);
-    if (G.field && G.burstAt) G.burstAt(G.field, wx, wz, "splash", Math.ceil(6 * (scale || 1)));
-  };
 
   G.spawnDust = function (wx, wy, wz, n) {
     let used = 0;
@@ -2250,24 +1763,19 @@
   };
 
   G.spawnSmoke = function (k) {
-    if (G.quality === "low" && !(G.isReal && G.isReal())) return;
-    const realFX = G.isReal && G.isReal();
-    const want = realFX ? 3 : 1;
-    let used = 0;
-    for (let i = 0; i < smokePool.length && used < want; i++) {
+    if (G.quality === "low") return;
+    for (let i = 0; i < smokePool.length; i++) {
       const m = smokePool[i];
       if (m.userData.life > 0) continue;
       m.visible = true;
-      const back = 3.2 + used * 0.4;
-      const side = (used - 1) * 1.1;
-      const ca = Math.cos(k.ang), sa = Math.sin(k.ang);
-      m.position.set(k.x - ca * back + sa * side + G.rand(-0.6, 0.6), 0.7 + used * 0.15, k.y - sa * back - ca * side + G.rand(-0.6, 0.6));
-      m.scale.setScalar(realFX ? 2.8 + used * 0.5 : 0.6);
-      m.userData.life = realFX ? 1.35 : 0.7;
+      const back = 2.2;
+      m.position.set(k.x - Math.cos(k.ang) * back + G.rand(-1.2, 1.2), 0.8, k.y - Math.sin(k.ang) * back + G.rand(-1.2, 1.2));
+      m.scale.setScalar(0.6);
+      m.userData.life = 0.7;
       m.userData.age = 0;
-      m.userData.vy = realFX ? 2.2 : 3;
-      if (m.material) m.material.opacity = realFX ? 0.72 : 0.42;
-      used++;
+      m.userData.vy = 3;
+      if (m.material) m.material.opacity = 0.42;
+      break;
     }
   };
 
@@ -2286,28 +1794,20 @@
   };
 
   function _tickExtras(dt, time, field) {
-    const cam = activeCam;
     dustPool.forEach((m) => {
       if (m.userData.life <= 0) { m.visible = false; return; }
       m.userData.life -= dt;
       m.position.y += (m.userData.vy || 0) * dt;
       m.userData.age = (m.userData.age || 0) + dt;
-      const sc = _puffScale(m.userData.age, m.userData.age + m.userData.life) * (m.userData.billboard ? 3.2 : 1.3);
-      m.scale.setScalar(sc);
-      if (m.material && m.userData.billboard) m.material.opacity = Math.max(0, 0.7 * (m.userData.life / 0.9));
-      if (m.userData.billboard && cam) m.lookAt(cam.position);
+      m.scale.setScalar(_puffScale(m.userData.age, m.userData.age + m.userData.life) * 1.3);
       if (m.userData.life <= 0) m.visible = false;
     });
     smokePool.forEach((m) => {
       if (m.userData.life <= 0) { m.visible = false; return; }
       m.userData.life -= dt;
-      m.position.y += (m.userData.vy || 2.5) * dt;
+      m.position.y += 2.5 * dt;
       m.userData.age = (m.userData.age || 0) + dt;
-      const life0 = m.userData.billboard ? 1.35 : 0.7;
-      const sc = _puffScale(m.userData.age, life0) * (m.userData.billboard ? 5.5 : 0.95);
-      m.scale.setScalar(sc);
-      if (m.material && m.userData.billboard) m.material.opacity = Math.max(0, 0.75 * (m.userData.life / life0));
-      if (m.userData.billboard && cam) m.lookAt(cam.position);
+      m.scale.setScalar(_puffScale(m.userData.age, 0.7) * 0.95);
       if (m.userData.life <= 0) m.visible = false;
     });
     skidPool.forEach((m) => {
@@ -2318,7 +1818,7 @@
       }
       if (m.userData.life <= 0) m.visible = false;
     });
-    if (fireflies && fireflies.geometry && G.quality !== "low" && !(G.isReal && G.isReal() && G.timeOfDay === "day")) {
+    if (fireflies && fireflies.geometry && G.quality !== "low") {
       const pos = fireflies.geometry.attributes.position;
       const arr = pos.array;
       for (let i = 0; i < arr.length; i += 3) {
@@ -2326,24 +1826,13 @@
       }
       pos.needsUpdate = true;
       fireflies.visible = true;
-    } else if (fireflies) fireflies.visible = !(G.isReal && G.isReal()) && G.quality !== "low";
+    } else if (fireflies) fireflies.visible = G.quality !== "low";
     if (field && field.karts) {
       field.karts.forEach((k) => {
-        if (k.drifting && k.speed > 70) {
-          const realFX = G.isReal && G.isReal();
-          if (Math.random() < dt * (realFX ? 48 : 22)) G.spawnSmoke(k);
-          if (Math.random() < dt * 12) G.spawnSkid(k);
-          if (!realFX && Math.random() < dt * (28 + k.driftTier * 22)) _spawnDriftSpark(k);
-        }
-        if (k._offRoad && k.speed > 40 && Math.random() < dt * (G.isReal && G.isReal() ? 36 : 24)) {
-          G.spawnDust(k.x, (k.alt || 0) + 1.4, k.y, G.isReal && G.isReal() ? 14 : 8);
-        }
-        if (G.track && G.track.isPuddle && G.track.isPuddle(k.x, k.y) && k.speed > 50 && Math.random() < dt * 16) {
-          if (G.splashPuddle) G.splashPuddle(k.x, k.y, 0.55);
-        }
-        if (k._bumped) {
-          G.spawnDust(k.x, (k.alt || 0) + 2, k.y, 10);
-          k._bumped = 0;
+        if (k.drifting && k.speed > 80) {
+          if (Math.random() < dt * 18) G.spawnSmoke(k);
+          if (Math.random() < dt * 10) G.spawnSkid(k);
+          if (k.driftTier > 0 && Math.random() < dt * 34) _spawnDriftSpark(k);
         }
       });
     }
@@ -2371,7 +1860,7 @@
     if (!driftSparkPool) {
       driftSparkPool = [];
       const geo = G.makeStarGeometry ? G.makeStarGeometry() : new (THREE().PlaneGeometry)(1, 1);
-      for (let i = 0; i < 64; i++) {
+      for (let i = 0; i < 36; i++) {
         const m = new (THREE().Mesh)(geo, new (THREE().MeshBasicMaterial)({ color: 0xffffff, side: THREE().DoubleSide, fog: false }));
         m.visible = false; m.userData.life = 0; m.userData.noOutline = true; m.frustumCulled = false;
         scene.add(m);
@@ -2385,7 +1874,7 @@
     const back = k.isPlayer ? 9 : 7, w = k.isPlayer ? 4.6 : 3.6;
     m.position.set(k.x - ca * back - sa * w * side, 1.2, k.y - sa * back + ca * w * side);
     m.userData.v = [-ca * 14 + (Math.random() - 0.5) * 18 - sa * side * 10, 10 + Math.random() * 10, -sa * 14 + (Math.random() - 0.5) * 18 + ca * side * 10];
-    m.userData.life = 0.42; m.userData.max = 0.42;
+    m.userData.life = 0.32; m.userData.max = 0.32;
     m.material.color.setHex(DRIFT_SPARK_COLS[Math.min(3, k.driftTier)]);
     m.visible = true;
   }
@@ -2428,22 +1917,21 @@
   }
 
   G._setQualityExtras = function (q) {
-    if (fireflies) fireflies.visible = !(G.isReal && G.isReal()) && q !== "low";
+    if (fireflies) fireflies.visible = q !== "low";
     if (G.renderer) {
       const pr = q === "high" ? Math.min(window.devicePixelRatio || 1, 1.75) : 1;
       G.renderer.setPixelRatio(pr);
     }
-    if (G.setInkVisible) G.setInkVisible(!(G.isReal && G.isReal()) && q !== "low");
+    if (G.setInkVisible) G.setInkVisible(q !== "low");
     /* karts keep their bold hull outline even in Q-low (cheap, keeps the cartoon read) */
-    if (!(G.isReal && G.isReal()) && q === "low") kartMeshes.forEach((m) => m.traverse((o) => { if (o.userData && o.userData.isOutline) o.visible = true; }));
-    if (G._realGrass) G._realGrass.visible = (G.isReal && G.isReal());
+    if (q === "low") kartMeshes.forEach((m) => m.traverse((o) => { if (o.userData && o.userData.isOutline) o.visible = true; }));
     if (G._gyInk) G._gyInk.visible = q !== "low";
     if (G._gyFog) G._gyFog.visible = q !== "low";
     if (G._gyDense) G._gyDense.visible = q !== "low";
     if (G._gyLanternLights) {
       G._gyLanternLights.forEach(function (l) { l.visible = q !== "low"; l.intensity = q !== "low" ? 5.5 : 0; });
     }
-    if (G._comicClouds) G._comicClouds.visible = !(G.isReal && G.isReal()) && q !== "low";
+    if (G._comicClouds) G._comicClouds.visible = q !== "low";
   };
 
   /* 8-angle orbit contact sheet of Coty's truck as a data URL */

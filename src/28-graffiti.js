@@ -385,11 +385,6 @@
       G._grafRoot = null;
     }
     const theme = T.theme || "suburb";
-    if (T.noGraffiti) {
-      T.walls = T.kitWalls || [];
-      T.roofs = [];
-      return;
-    }
     if (theme === "coast") {
       /* Median walls were already installed by populateSurfCity; do not wipe them. */
       T.resolveWalls = G.resolveWallsY0 || T.resolveWalls;
@@ -527,21 +522,11 @@
           k.x += nx * push;
           k.y += ny * push;
           const vn = (k.vx || 0) * nx + (k.vy || 0) * ny;
-          if (vn < -0.5) {
-            k.vx -= vn * nx;
-            k.vy -= vn * ny;
+          if (vn < 0) {
+            k.vx -= vn * nx * 1.15;
+            k.vy -= vn * ny * 1.15;
             const hx = Math.cos(k.ang), hy = Math.sin(k.ang);
-            const headOn = Math.max(0, -(hx * nx + hy * ny));
-            const tx = -ny, ty = nx;
-            const tSign = (hx * tx + hy * ty) >= 0 ? 1 : -1;
-            const blend = 0.18 + 0.50 * headOn;
-            k.ang = Math.atan2(hy + ty * tSign * blend, hx + tx * tSign * blend);
-            const keep = headOn > 0.82 ? 0.80 : 0.97;
-            const spd = Math.hypot(k.vx, k.vy);
-            k.speed = Math.max(spd, Math.abs(k.speed)) * keep;
-            const s = Math.hypot(k.vx, k.vy) || 1;
-            k.vx = k.vx / s * k.speed;
-            k.vy = k.vy / s * k.speed;
+            if (k.speed * (hx * nx + hy * ny) < 0) k.speed *= 0.4;
           }
         }
       }

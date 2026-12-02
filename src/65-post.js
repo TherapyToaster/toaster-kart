@@ -14,7 +14,6 @@
     "uniform float camNear;",
     "uniform float camFar;",
     "uniform float inkPx;",
-    "uniform float bloomAmt;",
     "varying vec2 vUv;",
     "float luma(vec3 c){ return dot(c, vec3(0.299,0.587,0.114)); }",
     /* 1/viewZ is affine across a plane in screen space, so its Laplacian is
@@ -55,16 +54,13 @@
     "  vec2 px = inkPx / res;",
     "  float e = max(edgeAt(uv, px), edgeAt(uv, px * 0.5));",
     "  float zc = 1.0 / max(invZ(uv), 1e-6);",
-    "  e *= inkAmt * (1.0 - smoothstep(190.0, 480.0, zc));",
-    "  vec3 ink = vec3(0.075, 0.090, 0.20);",
-    "  col = mix(col, ink, clamp(e, 0.0, 1.0) * 0.97);",
+    "  e *= inkAmt * (1.0 - smoothstep(170.0, 420.0, zc));",
+    "  vec3 ink = vec3(0.086, 0.102, 0.22);",
+    "  col = mix(col, ink, clamp(e, 0.0, 1.0) * 0.95);",
     /* Clean cartoon grade: a bit brighter and more saturated, no grain. */
     "  float l2 = luma(col);",
-    "  col = mix(vec3(l2), col, 1.08);",
-    "  col *= 1.05;",
-    /* Subtle bloom on very bright pixels (lightbar, lamps) — cheap threshold glow. */
-    "  float glow = smoothstep(0.88, 1.05, l2);",
-    "  col += col * glow * 0.22 * bloomAmt;",
+    "  col = mix(vec3(l2), col, 1.06);",
+    "  col *= 1.04;",
     "  if (poster > 0.01) col = mix(col, col * vec3(1.0, 0.97, 0.88), 0.12 * poster);",
     "  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);",
     "}"
@@ -107,8 +103,7 @@
       inkAmt: { value: 1 },
       camNear: { value: 0.8 },
       camFar: { value: 4200 },
-      inkPx: { value: 1.85 },
-      bloomAmt: { value: 0.55 },
+      inkPx: { value: 1.6 },
     };
     const mat = new (T.ShaderMaterial)({
       uniforms: uniforms,
@@ -194,10 +189,7 @@
     P.uniforms.inkAmt.value = G._inkOff ? 0 : 1;
     P.uniforms.camNear.value = camera.near || 0.8;
     P.uniforms.camFar.value = camera.far || 4200;
-    P.uniforms.inkPx.value = Math.max(1.2, 1.7 * (h / 720));
-    const pl = G.field && G.field.player;
-    P.uniforms.bloomAmt.value = (pl && pl.boostT > 0 && pl.boostKind === "lightbar") ? 1.0 : 0.45;
-
+    P.uniforms.inkPx.value = Math.max(1.1, 1.45 * (h / 720));
 
     /* Present without a second sRGB encode — the scene target is already display-referred. */
     const prev = renderer.outputColorSpace;

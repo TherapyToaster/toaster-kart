@@ -31,11 +31,3 @@ A free, just-for-fun game. Redistribute the bundled `index.html` with this `CRED
 
 ## Skullz Graveyard
 Original family-friendly graveyard track, tombstones, crypt, and scenery, hand-authored for this game (not copied from the illustration, which was used only as a style reference).
-
-## Toaster Town and Toasty's Prize Floor tracks
-All embedded art is Coty Lake's own, re-encoded small (WebP) by `tools/make_tks_art.py` into `src/34-tks-art.js` from his live games (therapytoaster.com):
-- Mr. Toasty neon logo (`town/assets/mr-toasty-neon-logo-official.png`): Therapy Toaster HQ, the Prize Floor arch.
-- Game posters (`prize-floor/assets/poster/*`: The Crypt, Toasty Diner, Toaster Pit, No Signal, Crumb Dungeon, Kart): arcade cabinets and The Crypt.
-- Skullz art (`prize-floor/assets/art/skz-*`, Mr. Toasty's Skullz / Glitched Skullz) and Coty's own SkulRz PFP and Messed and Mixed NFTs (`pit-skulrz*`, `pit-messed*`; the Toaster Pit credits them as Coty's NFTs): Skull Bowl panels and the gallery walls.
-- Toaster Pit slot symbols (`prize-floor/assets/sym/*`): the giant TOASTER PIT reels.
-Buildings, townsfolk, birds, rocket, radio tower, cabinets, claw, prize wheel, bumpers, and tokens are original procedural models. The GIF pack from other artists isn't used in the kart game yet.

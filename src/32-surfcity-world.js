@@ -17,13 +17,7 @@
     return m;
   }
   function toon(color, extra) {
-    const real = G.isReal && G.isReal();
-    const m = real
-      ? new (THREE().MeshStandardMaterial)(Object.assign({
-          color: color, roughness: 0.78, metalness: 0.04,
-          envMap: G.envMap || null, envMapIntensity: 0.35,
-        }, extra || {}))
-      : new (THREE().MeshToonMaterial)(Object.assign({
+    const m = new (THREE().MeshToonMaterial)(Object.assign({
       color: color, gradientMap: G.celRamp ? G.celRamp() : null,
     }, extra || {}));
     m.userData = m.userData || {};
@@ -44,18 +38,12 @@
     grp.name = "surfcity-world";
     root.add(grp);
 
-    const waterMat = (G.isReal && G.isReal() && G.makeOceanMaterial)
-      ? G.makeOceanMaterial("sound")
-      : toon(0x3aa7d6, { transparent: true, opacity: 0.92 });
-    const oceanMat = (G.isReal && G.isReal() && G.makeOceanMaterial)
-      ? G.makeOceanMaterial("ocean")
-      : toon(0x1e78b4, { transparent: true, opacity: 0.94 });
-    const foamMat = toon(0xf4fbff, { transparent: true, opacity: 0.88 });
-    if (waterMat.userData) waterMat.userData.water = "sound";
-    if (oceanMat.userData) oceanMat.userData.water = "ocean";
+    const waterMat = toon(0x2f8fbe, { transparent: true, opacity: 0.94 });
+    const oceanMat = toon(0x1c6a9c, { transparent: true, opacity: 0.95 });
+    const foamMat = toon(0xe8f4ff, { transparent: true, opacity: 0.85 });
     const marshMat = toon(0x7ea34a);
     const mudMat = toon(0x8a7a48);
-    const sandMat = toon(0xf0dca0); sandMat.userData.sand = true;
+    const sandMat = toon(0xf0dca0);
     const duneMat = toon(0xe8cc86);
     const oatMat = toon(0xc8b45a);
     const woodMat = toon(0x8a5a30);
@@ -78,16 +66,6 @@
     const alen = Math.hypot(ax, ay) || 1;
     const ux = ax / alen, uy = ay / alen;
 
-    const clearR = (T.rabR || 230) + (T.roadW || 88) * 0.55 + 36;
-    function placeOut(c, x, z, minD) {
-      const dx = x - c.x, dz = z - c.y, d = Math.hypot(dx, dz) || 1;
-      if (d >= minD) return { x: x, z: z };
-      const s = minD / d;
-      return { x: c.x + dx * s, z: c.y + dz * s };
-    }
-    const oceX = 0.92, oceZ = 0.39, oceN = Math.hypot(oceX, oceZ);
-    const ox = oceX / oceN, oz = oceZ / oceN;
-
     /* --- Intracoastal Waterway: a wide ribbon under the real deck, not the RAB axis. --- */
     if (median.length) {
       /* Thin boxes, same yaw as the jersey median, so the sound is reliably
@@ -101,7 +79,7 @@
         const dx = b.x - a.x, dy = b.y - a.y;
         const len = Math.max(Math.hypot(dx, dy), 80) + 60;
         /* X = perpendicular (same convention as jersey boxes), Z = along the span. */
-        const sheet = box(720, 0.16, len, waterMat, mx, 0.14, my);
+        const sheet = box(640, 0.16, len, waterMat, mx, 0.14, my);
         sheet.rotation.y = Math.atan2(a.dx || dx, a.dy || dy);
         sheet.castShadow = false;
         grp.add(sheet);
@@ -109,18 +87,16 @@
     }
 
     /* Ocean east of the island, kept clear of the circulating hairpin. */
-    const oceanPos = placeOut(isl, isl.x + ox * (clearR + 420), isl.y + oz * (clearR + 420), clearR + 360);
-    const ocean = new (THREE().Mesh)(new (THREE().PlaneGeometry)(720, 620), oceanMat);
+    const ocean = new (THREE().Mesh)(new (THREE().PlaneGeometry)(780, 680), oceanMat);
     ocean.rotation.x = -Math.PI / 2;
-    ocean.position.set(oceanPos.x, 0.08, oceanPos.z);
+    ocean.position.set(1920, 0.08, 1920);
     ocean.receiveShadow = true;
     grp.add(ocean);
     /* A second pad so the ocean reads behind the beach from the crest. */
-    const ocean2Pos = placeOut(isl, isl.x + ox * (clearR + 220) + 80, isl.y + oz * (clearR + 220) - 40, clearR + 200);
-    const ocean2 = new (THREE().Mesh)(new (THREE().PlaneGeometry)(380, 240), oceanMat);
+    const ocean2 = new (THREE().Mesh)(new (THREE().PlaneGeometry)(420, 280), oceanMat);
     ocean2.rotation.x = -Math.PI / 2;
     ocean2.rotation.z = -0.55;
-    ocean2.position.set(ocean2Pos.x, 0.09, ocean2Pos.z);
+    ocean2.position.set(1860, 0.09, 1720);
     ocean2.receiveShadow = true;
     grp.add(ocean2);
 
@@ -130,29 +106,15 @@
         new (THREE().PlaneGeometry)(220 - i * 12, 5 + (i % 3)), foamMat);
       foam.rotation.x = -Math.PI / 2;
       foam.rotation.z = -0.55 + (i % 2 ? 0.04 : -0.03);
-      const fp = placeOut(isl, ocean2Pos.x - 40 + i * 18, ocean2Pos.z - 40 + i * 22, clearR + 30);
-      foam.position.set(fp.x, 0.16, fp.z);
+      foam.position.set(1760 + i * 18, 0.16, 1688 + i * 22);
       foam.receiveShadow = true;
       grp.add(foam);
     }
 
     /* Marsh islands around the span — sides and approaches, not a grass carpet mid-channel. */
-    function nearRoad(x, z, padR) {
-      if (T.onRoad && T.onRoad(x, z)) return true;
-      if (T.nearestS && T.pointAt) {
-        const s = T.nearestS(x, z);
-        const pt = T.pointAt(s);
-        const half = (T.roadW || 88) * 0.5 + 44 + (padR || 16);
-        if (Math.hypot(x - pt.x, z - pt.y) < half) return true;
-      }
-      return false;
-    }
     function marshPad(x, z, r, tall) {
-      if (nearRoad(x, z, r)) return;
-      const pad = cyl(r, tall || 1.15, marshMat, x, (tall || 1.15) * 0.45, z, 16);
-      pad.scale.z = 0.88 + ((x + z) % 5) * 0.03;
-      pad.castShadow = false;
-      pad.receiveShadow = false;
+      const pad = cyl(r, tall || 1.15, marshMat, x, (tall || 1.15) * 0.45, z, 7);
+      pad.scale.z = 0.72 + ((x + z) % 5) * 0.05;
       grp.add(pad);
     }
     if (median.length) {
@@ -160,7 +122,7 @@
         const m = median[i];
         const h = m.h != null ? m.h : 0;
         /* Keep mid-crest water clear so the drop reads; place pads on the shoulders. */
-        if (h > (T.crestH || 120) * 0.65) continue;
+        if (h > 48) continue;
         const nx = -m.dy, ny = m.dx;
         const side = (i / 7) % 2 ? 1 : -1;
         const dist = 200 + (i % 3) * 28;
@@ -170,37 +132,32 @@
         }
       }
     }
-    /* Mainland marsh around the hairpin, well clear of the circulating roadway. */
-    const marshClear = (T.rabR || 230) + (T.roadW || 88) * 0.55 + 70;
+    /* Mainland marsh around the hairpin (kept off the circulating roadway). */
     for (let i = 0; i < 10; i++) {
       const ang = (i / 10) * Math.PI * 2;
-      const r = marshClear + 40 + (i % 4) * 22;
+      const r = 230 + (i % 4) * 22;
       const x = main.x + Math.cos(ang) * r, z = main.y + Math.sin(ang) * r;
-      if (Math.hypot(x - main.x, z - main.y) < marshClear) continue;
+      if (Math.hypot(x - main.x, z - main.y) < (T.rabR || 150) + 40) continue;
       marshPad(x, z, 16 + (i % 4) * 5, 1.2);
     }
-
-    /* Keep island / mainland scenery outside the circulating roadway. */
-    const beachOrigin = placeOut(isl, isl.x + ox * (clearR + 80), isl.y + oz * (clearR + 80), clearR + 60);
 
     /* --- Butter Beach strip, dunes, sea oats --- */
     const beach = new (THREE().Mesh)(new (THREE().PlaneGeometry)(280, 110), sandMat);
     beach.rotation.x = -Math.PI / 2;
     beach.rotation.z = 0.55;
-    beach.position.set(beachOrigin.x, 0.16, beachOrigin.z);
+    beach.position.set(1668, 0.16, 1598);
     beach.receiveShadow = true;
     grp.add(beach);
     for (let i = 0; i < 8; i++) {
-      const dx = (i - 3.5) * 22, dz = (i - 3.5) * 10;
       const dune = cyl(16 + (i % 3) * 4, 3.2, duneMat,
-        beachOrigin.x + dx - 40, 1.4, beachOrigin.z + dz - 24, 8);
+        1610 + i * 22, 1.4, 1558 + i * 10, 8);
       dune.scale.set(1.3, 1, 0.7);
       dune.rotation.y = 0.55;
       grp.add(dune);
       /* sea oats on the dune crest */
       for (let k = 0; k < 7; k++) {
         const oat = box(0.28, 3.4 + (k % 3) * 0.5, 0.28, oatMat,
-          beachOrigin.x + dx - 40 + (k - 3) * 2.1, 3.6, beachOrigin.z + dz - 24 + (k % 2) * 2);
+          1610 + i * 22 + (k - 3) * 2.1, 3.6, 1558 + i * 10 + (k % 2) * 2);
         oat.rotation.z = (k % 2 ? 0.15 : -0.12);
         grp.add(oat);
       }
@@ -211,10 +168,9 @@
     for (let i = 0; i < 22; i++) {
       const row = i < 12 ? 0 : 1;
       const col = row === 0 ? i : i - 12;
-      const hx0 = beachOrigin.x - 80 + col * 20 + row * 10;
-      const hz0 = beachOrigin.z - 70 + col * 9 - row * 22;
-      const hp = placeOut(isl, hx0, hz0, clearR + 10);
-      grp.add(addInk(stiltHouse(hp.x, hp.z, houseYaw, PASTELS[(i * 3) % PASTELS.length], i), 0.08));
+      const hx = 1588 + col * 20 + row * 10;
+      const hz = 1528 + col * 9 - row * 22;
+      grp.add(addInk(stiltHouse(hx, hz, houseYaw, PASTELS[(i * 3) % PASTELS.length], i), 0.08));
     }
 
     /* candy umbrellas on the sand only */
@@ -227,8 +183,7 @@
       cap.position.y = 6.4;
       cap.rotation.x = Math.PI;
       g.add(cap);
-      const up = placeOut(isl, beachOrigin.x - 20 + (i % 6) * 20, beachOrigin.z - 18 + ((i / 6) | 0) * 20, clearR + 8);
-      g.position.set(up.x, 0, up.z);
+      g.position.set(1644 + (i % 6) * 20, 0, 1580 + ((i / 6) | 0) * 20);
       grp.add(addInk(g, 0.07));
     }
 
@@ -252,11 +207,10 @@
     /* rail along the pier */
     pier.add(box(0.35, 1.8, 270, railMat, -7.4, 3.2, 0));
     pier.add(box(0.35, 1.8, 270, railMat, 7.4, 3.2, 0));
-    const pierPos = placeOut(isl, isl.x + ox * (clearR + 200), isl.y + oz * (clearR + 200), clearR + 140);
-    pier.position.set(pierPos.x, 0, pierPos.z);
+    pier.position.set(1610, 0, 1725);
     pier.rotation.y = 0.62;
     grp.add(addInk(pier, 0.1));
-    T.pier = { x: pierPos.x, y: pierPos.z };
+    T.pier = { x: 1610, y: 1725 };
 
     /* --- Boardwalk Bites shop row by the island roundabout --- */
     const shopCols = [
@@ -280,9 +234,7 @@
         sm.userData = { celOK: true };
         g.add(box(16, 4, 0.4, sm, 0, 13.4, 0.2));
       }
-      /* Landward / west-south of the island RAB, clear of the circulating road. */
-      const base = placeOut(isl, isl.x - 40 + i * 24, isl.y - 240 - i * 11, clearR + 24);
-      g.position.set(base.x, 0, base.z);
+      g.position.set(1540 + i * 24, 0, 1418 - i * 11);
       g.rotation.y = 0.35;
       grp.add(addInk(g, 0.1));
     });
@@ -296,18 +248,6 @@
     const pondMesh = cyl(22, 0.5, waterMat, pond.x, 0.62, pond.y, 12);
     pondMesh.scale.set(1.25, 1, 0.9);
     grp.add(pondMesh);
-    function nearBoardwalk(x, z, pad) {
-      const sc = T.shortcut;
-      if (!sc || !sc.waypoints) return false;
-      const pts = sc.waypoints;
-      const r = (pad || 22);
-      for (let i = 0; i < pts.length; i++) {
-        if (Math.hypot(x - pts[i].x, z - pts[i].y) < r) return true;
-      }
-      if (sc.entry && Math.hypot(x - sc.entry.x, z - sc.entry.y) < r) return true;
-      if (sc.ramp && Math.hypot(x - sc.ramp.x, z - sc.ramp.y) < r) return true;
-      return false;
-    }
     for (let i = 0; i < 3; i++) {
       const sh = new (THREE().Group)();
       sh.add(box(10, 0.5, 8, woodMat, 0, 3.4, 0));
@@ -315,10 +255,7 @@
       sh.add(box(0.5, 3.4, 0.5, woodMat, 4, 1.7, -3));
       sh.add(box(0.5, 3.4, 0.5, woodMat, -4, 1.7, 3));
       sh.add(box(0.5, 3.4, 0.5, woodMat, 4, 1.7, 3));
-      /* Offset off the plank run so tables never sit on the boardwalk. */
-      const tx = park.x - 36 + i * 10, tz = park.y + 28 + (i % 2) * 10;
-      if (nearBoardwalk(tx, tz, 24)) continue;
-      sh.position.set(tx, 0, tz);
+      sh.position.set(park.x - 20 + i * 16, 0, park.y - 16 + (i % 2) * 14);
       grp.add(addInk(sh, 0.08));
     }
     const sc = T.shortcut;
@@ -330,35 +267,25 @@
       addBoardwalk(grp, pts[1], pts[2], 0.55, plankMat, plankAlt, railWood, true);
     }
 
-    /* --- Tide Tower: a tall water tower just off the mainland hairpin, on the
-       side the chase cam sees when arriving from the span and leaving toward it. */
+    /* --- Tide Tower (NW of the mainland hairpin) --- */
     const tower = new (THREE().Group)();
     for (let i = 0; i < 4; i++) {
       const a = i * Math.PI * 0.5 + 0.4;
-      tower.add(box(1.8, 58, 1.8, rust, Math.cos(a) * 9, 29, Math.sin(a) * 9));
+      tower.add(box(1.4, 36, 1.4, rust, Math.cos(a) * 7, 18, Math.sin(a) * 7));
     }
-    tower.add(cyl(16, 20, toon(0xd8dde4), 0, 62, 0, 12));
-    tower.add(cyl(4.2, 7, toon(0xb0b6c0), 0, 74, 0, 8));
-    tower.add(box(9, 5, 0.5, toon(0xf2c24a), 0, 62, 16.2));
-    /* Park the tower just off the start / right of the outbound climb, where
-       the title hero, the chase cam, and the mainland loop can all see it. */
-    const start0 = T.pointAt(0);
-    const sdx = start0.dx || -ux, sdy = start0.dy || -uy;
-    /* The title / chase cameras frame the palm side of the start; put the tower
-       there so it is not cropped off the opposite edge. */
-    const rpx = -sdy, rpy = sdx;
-    const towerPos = { x: start0.x + rpx * 70 + sdx * 40, z: start0.y + rpy * 70 + sdy * 40 };
-    tower.position.set(towerPos.x, 0, towerPos.z);
+    tower.add(cyl(11, 14, toon(0xd8dde4), 0, 38, 0, 10));
+    tower.add(cyl(3.4, 5, toon(0xb0b6c0), 0, 46, 0, 8));
+    tower.add(box(6, 3.6, 0.45, toon(0xf2c24a), 0, 38.5, 11.1));
+    tower.position.set(520, 0, 360);
     grp.add(addInk(tower, 0.1));
-    T.tideTower = { x: towerPos.x, y: towerPos.z };
+    T.tideTower = { x: 520, y: 360 };
 
     /* Mainland cottages (a few, not a dense strip). */
-    const mainHouseOff = [
-      [-140, 40, 0.4], [-180, 90, -0.3], [200, -40, 0.8], [230, 40, 1.1],
+    const mainHouses = [
+      [560, 430, 0.4], [500, 470, -0.3], [820, 380, 0.8], [860, 450, 1.1],
     ];
-    mainHouseOff.forEach(function (h, i) {
-      const hp = placeOut(main, main.x + h[0], main.y + h[1], clearR + 8);
-      grp.add(addInk(stiltHouse(hp.x, hp.z, h[2], PASTELS[(i + 2) % PASTELS.length], 40 + i), 0.08));
+    mainHouses.forEach(function (h, i) {
+      grp.add(addInk(stiltHouse(h[0], h[1], h[2], PASTELS[(i + 2) % PASTELS.length], 40 + i), 0.08));
     });
 
     /* Monday Marina — docks on the sound, mainland side of the span. */
@@ -385,28 +312,23 @@
     marina.children[marina.children.length - 1].position.set(18, 0.8, -20);
     marina.add(addInk(makeSkiff(toon(0xffe08a), toon(0x3a6a8a)), 0.07));
     marina.children[marina.children.length - 1].position.set(18, 0.8, 8);
-    /* Docks in the water on the opposite side of the start, in the visible sound. */
-    let marinaPos = { x: start0.x - rpx * 170 + sdx * 90, z: start0.y - rpy * 170 + sdy * 90 };
-    let marinaYaw = Math.atan2(sdx, sdy);
-    marina.position.set(marinaPos.x, 0, marinaPos.z);
-    marina.rotation.y = marinaYaw;
+    /* Place the marina on the sound side near the mainland approach. */
+    marina.position.set(620, 0, 740);
+    marina.rotation.y = 0.55;
     grp.add(addInk(marina, 0.09));
-    T.marina = { x: marinaPos.x, y: marinaPos.z };
+    T.marina = { x: 620, y: 740 };
 
     /* Palms along the beach, park, marina, and hairpins. */
     if (G.buildPalm) {
-      const palmSpec = [
-        [isl, 80, 40], [isl, 120, 70], [isl, 40, 20], [isl, 160, 90],
-        [isl, 200, 110], [isl, 230, 130], [isl, 20, 0], [isl, 270, 150],
-        [isl, -200, -80], [isl, -160, -40], [isl, -240, -70],
-        [main, -40, 260], [main, 20, 300], [main, 40, -90], [main, 180, -80], [main, -140, 80],
+      const palms = [
+        [1632, 1558], [1668, 1576], [1596, 1538], [1704, 1594],
+        [1740, 1616], [1772, 1634], [1572, 1518], [1810, 1650],
+        [1088, 1568], [1130, 1610], [1060, 1608],
+        [600, 720], [650, 770], [640, 430], [800, 400], [540, 500],
       ];
-      palmSpec.forEach(function (p, i) {
-        const c = p[0];
-        const pp = placeOut(c, c.x + p[1], c.y + p[2], clearR + 6);
-        if (nearBoardwalk(pp.x, pp.z, 28)) return;
+      palms.forEach(function (p, i) {
         const m = G.buildPalm(mats, 20 + i);
-        m.position.set(pp.x, 0, pp.z);
+        m.position.set(p[0], 0, p[1]);
         m.scale.setScalar(1.2 + (i % 3) * 0.14);
         grp.add(addInk(m, 0.07));
         if (!G._palms) G._palms = [];
@@ -414,139 +336,31 @@
       });
     }
 
-    /* Fill the field around the island hairpin: cottages, dunes, and palms
-       on every side that is not already the beach strip. */
-    (function fillIslandField() {
-      const beachAng = Math.atan2(oz, ox);
-      for (let i = 0; i < 16; i++) {
-        const ang = (i / 16) * Math.PI * 2;
-        let dang = Math.abs(Math.atan2(Math.sin(ang - beachAng), Math.cos(ang - beachAng)));
-        if (dang < 0.55) continue; /* leave the beach arc alone */
-        const dist = clearR + 55 + (i % 4) * 28;
-        const x = isl.x + Math.cos(ang) * dist, z = isl.y + Math.sin(ang) * dist;
-        if (nearBoardwalk(x, z, 36)) continue;
-        if (i % 3 === 0) {
-          const dune = cyl(14 + (i % 3) * 4, 2.8, duneMat, x, 1.3, z, 8);
-          dune.scale.set(1.25, 1, 0.75);
-          dune.rotation.y = ang;
-          grp.add(dune);
-        } else if (i % 3 === 1) {
-          grp.add(addInk(stiltHouse(x, z, ang + 1.2, PASTELS[(i * 5) % PASTELS.length], 90 + i), 0.08));
-        }
-        if (G.buildPalm) {
-          const pm = G.buildPalm(mats, 110 + i);
-          const px = isl.x + Math.cos(ang + 0.12) * (dist + 18);
-          const pz = isl.y + Math.sin(ang + 0.12) * (dist + 18);
-          if (!nearBoardwalk(px, pz, 28)) {
-            pm.position.set(px, 0, pz);
-            pm.scale.setScalar(1.05 + (i % 3) * 0.12);
-            grp.add(addInk(pm, 0.07));
-          }
-        }
-      }
-      /* a second, looser ring of cottages a bit farther out */
-      for (let i = 0; i < 8; i++) {
-        const ang = (i / 8) * Math.PI * 2 + 0.3;
-        let dang = Math.abs(Math.atan2(Math.sin(ang - beachAng), Math.cos(ang - beachAng)));
-        if (dang < 0.7) continue;
-        const dist = clearR + 150 + (i % 3) * 20;
-        const x = isl.x + Math.cos(ang) * dist, z = isl.y + Math.sin(ang) * dist;
-        if (nearBoardwalk(x, z, 36)) continue;
-        grp.add(addInk(stiltHouse(x, z, ang + 0.4, PASTELS[(i * 2 + 3) % PASTELS.length], 120 + i), 0.08));
-      }
-    })();
-
-    /* Hairpin islands: a large grassy disc, curb, inner ring, and a few palms
-       so the bigger roundabouts still read from the chase camera. */
+    /* Hairpin islands: grassy discs + a ring, a palm in the middle. */
     [isl, main].forEach(function (c, i) {
-      const ri = R_inner(T);
-      const disc = cyl(ri, 1.3, grass, c.x, 0.7, c.y, 24);
+      const disc = cyl(R_inner(T), 1.3, grass, c.x, 0.7, c.y, 16);
       grp.add(disc);
-      const curb = new (THREE().Mesh)(new (THREE().TorusGeometry)(Math.max(20, ri - 2.4), 2.5, 6, 32), concrete);
-      curb.rotation.x = Math.PI / 2;
-      curb.position.set(c.x, 1.65, c.y);
-      grp.add(curb);
-      const ring = new (THREE().Mesh)(new (THREE().TorusGeometry)(Math.max(22, ri * 0.36), 2.2, 6, 24), concrete);
+      const ring = new (THREE().Mesh)(new (THREE().TorusGeometry)(18, 2.2, 6, 20), concrete);
       ring.rotation.x = Math.PI / 2;
-      ring.position.set(c.x, 1.5, c.y);
+      ring.position.set(c.x, 1.4, c.y);
       grp.add(ring);
       if (G.buildPalm) {
         const m = G.buildPalm(mats, 70 + i);
         m.position.set(c.x, 0, c.y);
-        m.scale.setScalar(1.15);
+        m.scale.setScalar(0.9);
         grp.add(addInk(m, 0.07));
-        for (let k = 0; k < 5; k++) {
-          const a = i * 1.2 + k * 1.26;
-          const r = ri * (0.28 + (k % 3) * 0.16);
-          const p2 = G.buildPalm(mats, 80 + i * 5 + k);
-          p2.position.set(c.x + Math.cos(a) * r, 0, c.y + Math.sin(a) * r);
-          p2.scale.setScalar(0.62 + (k % 3) * 0.12);
-          grp.add(addInk(p2, 0.07));
-        }
       }
-      /* Chunkier infield: grassy mounds, flower tufts, a little plaza fountain. */
-      for (let k = 0; k < 7; k++) {
-        const a = i * 0.7 + k * 0.9;
-        const r = ri * (0.22 + (k % 4) * 0.12);
-        const mound = cyl(10 + (k % 3) * 3, 2.2 + (k % 2), toon(k % 2 ? 0x7ed15a : 0x5eaa3a),
-          c.x + Math.cos(a) * r, 1.2, c.y + Math.sin(a) * r, 8);
-        mound.scale.set(1.3, 1, 0.9);
-        grp.add(mound);
-      }
-      const bushCols = (G.isReal && G.isReal())
-        ? [0x3d7a32, 0x6a9a40, 0x2e5a28, 0x5a8030]
-        : [0xff7aa8, 0xffef7a, 0x7ad0ff, 0xff9a4a];
-      for (let k = 0; k < 14; k++) {
-        const a = i + k * 0.45;
-        const r = ri * (0.18 + (k % 5) * 0.11);
-        grp.add(cyl(1.6, 1.8, toon(bushCols[k % 4]), c.x + Math.cos(a) * r, 2.2, c.y + Math.sin(a) * r, 6));
-      }
-      const fountain = cyl(8.5, 2.4, concrete, c.x + ri * 0.08, 2.0, c.y - ri * 0.08, 12);
-      grp.add(fountain);
-      grp.add(cyl(4.5, 3.6, toon(0x4ec4e8), c.x + ri * 0.08, 4.4, c.y - ri * 0.08, 10));
-      grp.add(cyl(1.2, 5.2, toon(0xe8f8ff), c.x + ri * 0.08, 6.4, c.y - ri * 0.08, 8));
     });
 
     dressBridge(grp, T, { concrete: concrete, pierCap: pierCap, railMat: railMat, rust: rust, deckMat: deckMat, lampMat: lampMat });
     installMedianWalls(T);
 
     G._surfCityRoot = grp;
-    if (G.dressRealCoast) G.dressRealCoast(grp, T);
     G._tideBoats = G._tideBoats || [];
-    /* Sparkly cartoon water highlights over the ICW and ocean pads. */
-    (function () {
-      const n = 220;
-      const pos = new Float32Array(n * 3);
-      const mid = (median && median[(median.length * 0.5) | 0]) || { x: isl.x, y: isl.y };
-      for (let i = 0; i < n; i++) {
-        const along = (i / n - 0.5) * 900;
-        const side = ((i * 17) % 80) - 40;
-        const nx = -(mid.dy || 0), ny = mid.dx || 1;
-        pos[i * 3] = mid.x + (mid.dx || 0) * along + nx * side * 6;
-        pos[i * 3 + 1] = 0.4 + (i % 5) * 0.05;
-        pos[i * 3 + 2] = mid.y + (mid.dy || 0) * along + ny * side * 6;
-      }
-      const geo = new (THREE().BufferGeometry)();
-      geo.setAttribute("position", new (THREE().BufferAttribute)(pos, 3));
-      const pts = new (THREE().Points)(geo, new (THREE().PointsMaterial)({
-        color: 0xe8fbff, size: 3.2, transparent: true, opacity: 0.75,
-        depthWrite: false, sizeAttenuation: false,
-      }));
-      pts.userData.noOutline = true;
-      pts.frustumCulled = false;
-      grp.add(pts);
-      G._tideSparkle = pts;
-      if (G.isReal && G.isReal()) { pts.visible = false; pts.userData.celOnly = true; }
-    })();
-
     G.tickTideWorld = function (dt, time) {
-      const t = time != null ? time : 0;
-      if (G._tideSparkle && G._tideSparkle.material && G._tideSparkle.visible) {
-        G._tideSparkle.material.opacity = 0.45 + Math.sin(t * 3.2) * 0.28;
-        G._tideSparkle.material.size = 2.6 + Math.sin(t * 5.1) * 0.7;
-      }
       const boats = G._tideBoats;
       if (!boats || !boats.length) return;
+      const t = time != null ? time : 0;
       boats.forEach(function (b) {
         const u = Math.sin(t * b.spd + b.phase) * b.amp;
         b.mesh.position.x = b.cx + b.nx * u;
@@ -563,12 +377,6 @@
   }
 
   function stiltHouse(x, z, yaw, wallCol, seed) {
-    if (G.isReal && G.isReal() && G.buildRealHouse) {
-      const hh = G.buildRealHouse(G.mats, seed);
-      hh.position.set(x, 0, z);
-      hh.rotation.y = yaw;
-      return hh;
-    }
     const g = new (THREE().Group)();
     const w = 11 + (seed % 3) * 1.5;
     const d = 9 + (seed % 2) * 1.4;
@@ -667,32 +475,26 @@
     for (let i = 0; i < median.length; i++) {
       const m = median[i];
       const h = m.h != null ? m.h : (T.heightAt ? T.heightAt(m.x, m.y) : 0);
-      /* Skip the low approach so a thick pylon does not sit in the lawn. */
-      if (h < 22) continue;
+      if (h < 8) continue;
       const s = m.s != null ? m.s : i;
-      /* Wider spacing so the span does not read as a forest of pillars. */
-      if (s - lastPierS < 96 && lastPierS >= 0) continue;
+      if (s - lastPierS < 56 && lastPierS >= 0) continue;
       lastPierS = s;
       const nx = -m.dy, ny = m.dx;
-      const span = 24;
-      const thick = h > 90 ? 10.5 : 8.6;
+      const span = 22;
       for (const side of [-1, 1]) {
         const px = m.x + nx * side * span * 0.5;
         const pz = m.y + ny * side * span * 0.5;
         const shaftH = h + 1.2;
-        const shaft = box(thick, shaftH, thick, mats.concrete, px, shaftH * 0.5, pz);
+        const shaft = box(7.5, shaftH, 7.5, mats.concrete, px, shaftH * 0.5, pz);
         shaft.rotation.y = Math.atan2(m.dx, m.dy);
         grp.add(shaft);
-        /* Waterline footing only when the shaft is actually standing in the channel,
-           so low approach piers do not dump a concrete block in the grass. */
-        if (h > 28) grp.add(box(12, 1.6, 12, mats.pierCap, px, 0.7, pz));
+        /* waterline footing */
+        grp.add(box(11, 2.4, 11, mats.pierCap, px, 1.1, pz));
       }
-      /* Cap beam tucked fully under the deck so it does not speck the span from a wide cam. */
-      if (h > 22) {
-        const cap = box(span + 10, 1.2, 8, mats.pierCap, m.x, h - 1.6, m.y);
-        cap.rotation.y = Math.atan2(m.dx, m.dy);
-        grp.add(cap);
-      }
+      /* cap beam under the deck, tying the pair together */
+      const cap = box(span + 14, 2.2, 10, mats.pierCap, m.x, h + 0.4, m.y);
+      cap.rotation.y = Math.atan2(m.dx, m.dy);
+      grp.add(cap);
     }
 
     /* Substantial outer railings on the elevated span. */
@@ -757,19 +559,15 @@
       last = { x: rx, z: rz, h: h };
     }
 
-    /* Jersey barrier: a trapezoid stack (wide foot, slim mid, candy cap) so it
-       does not read as a row of boxes along the median. */
-    for (let i = 0; i < median.length; i += 2) {
+    /* Jersey median between the two decks. */
+    for (let i = 0; i < median.length; i += 3) {
       const m = median[i];
       const h = m.h != null ? m.h : (T.heightAt ? T.heightAt(m.x, m.y) : 0);
       const yaw = Math.atan2(m.dx, m.dy);
-      const foot = box(2.8, 1.1, 13.6, mats.concrete, m.x, h + 0.55, m.y);
-      foot.rotation.y = yaw;
-      grp.add(foot);
-      const body = box(1.9, 2.1, 13.6, mats.concrete, m.x, h + 2.05, m.y);
-      body.rotation.y = yaw;
-      grp.add(body);
-      const lip = box(2.15, 0.34, 13.6, toon((i / 2 | 0) % 2 ? 0xe0342c : 0xf4f4f0), m.x, h + 3.22, m.y);
+      const seg = box(8, 3.2, 15, mats.concrete, m.x, h + 1.7, m.y);
+      seg.rotation.y = yaw;
+      grp.add(seg);
+      const lip = box(8.2, 0.35, 15, toon((i / 3 | 0) % 2 ? 0xe0342c : 0xf4f4f0), m.x, h + 3.4, m.y);
       lip.rotation.y = yaw;
       grp.add(lip);
     }
@@ -805,9 +603,9 @@
       const m = segs[i];
       T.walls.push({
         x: m.x, y: m.y, ang: m.ang,
-        hl: 8,
-        hd: 1.6,
-        h: 4.0,
+        hl: 12,
+        hd: 5.5,
+        h: 4.2,
         y0: m.h != null ? m.h : (T.heightAt ? T.heightAt(m.x, m.y) : 0),
         kind: "median",
       });
@@ -856,27 +654,15 @@
         ny = (k.y - wy) / d;
         push = r - d;
       }
-
       if (push > 0) {
         k.x += nx * push;
         k.y += ny * push;
         const vn = (k.vx || 0) * nx + (k.vy || 0) * ny;
-        if (vn < -0.5) {
-          /* Kill only the inward normal, yaw toward the tangent, keep most speed. */
-          k.vx -= vn * nx;
-          k.vy -= vn * ny;
+        if (vn < 0) {
+          k.vx -= vn * nx * 1.15;
+          k.vy -= vn * ny * 1.15;
           const hx = Math.cos(k.ang), hy = Math.sin(k.ang);
-          const headOn = Math.max(0, -(hx * nx + hy * ny));
-          const tx = -ny, ty = nx;
-          const tSign = (hx * tx + hy * ty) >= 0 ? 1 : -1;
-          const blend = 0.18 + 0.50 * headOn;
-          k.ang = Math.atan2(hy + ty * tSign * blend, hx + tx * tSign * blend);
-          const keep = headOn > 0.82 ? 0.80 : 0.97;
-          const spd = Math.hypot(k.vx, k.vy);
-          k.speed = Math.max(spd, Math.abs(k.speed)) * keep;
-          const s = Math.hypot(k.vx, k.vy) || 1;
-          k.vx = k.vx / s * k.speed;
-          k.vy = k.vy / s * k.speed;
+          if (k.speed * (hx * nx + hy * ny) < 0) k.speed *= 0.4;
         }
       }
     }
@@ -905,9 +691,9 @@
     let s = 0, p = path[0];
     if (which === "climb") { s = 0.04 * total; p = atS(s); }
     else if (which === "crest") { s = (T.boosts && T.boosts[0] && T.boosts[0].s) || 0.12 * total; p = atS(s); }
-    else if (which === "island") { s = (T.islEnterS != null ? T.islEnterS + 80 : 0.30 * total); p = atS(s); }
+    else if (which === "island") { s = 0.30 * total; p = atS(s); }
     else if (which === "shortcut") { p = sc.ramp || sc.waypoints && sc.waypoints[1] || p; s = p.s || 0; }
-    else if (which === "mainland") { s = (T.mainEnterS != null ? T.mainEnterS + 80 : 0.92 * total); p = atS(s); }
+    else if (which === "mainland") { s = 0.92 * total; p = atS(s); }
     else if (which === "pier") { p = path[0]; }
     const player = G_.field && G_.field.player;
     if (!player) return null;
@@ -927,11 +713,8 @@
       const mid = (T.median && T.median[(T.median.length * 0.5) | 0]) || atS(0.12 * total);
       const nx = -(mid.dy || 0), ny = mid.dx || 1;
       const h = mid.h != null ? mid.h : (T.heightAt ? T.heightAt(mid.x, mid.y) : 40);
-      const crest = T.crestH || h || 180;
-      const dist = 280 + crest * 1.6;
-      /* Sit above the deck and look slightly down so the roadway reads, not just the piers. */
-      G_.freezeCam([mid.x + nx * dist, crest + 48, mid.y + ny * dist],
-        [mid.x, crest * 0.62, mid.y]);
+      G_.freezeCam([mid.x + nx * 320, Math.max(36, h * 0.55), mid.y + ny * 320],
+        [mid.x, 8, mid.y]);
     } else if (G_.snapChaseCam) {
       G_.snapChaseCam();
     }

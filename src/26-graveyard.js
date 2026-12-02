@@ -651,7 +651,7 @@
       }
     }
     /* infield + outfield scatter */
-    for (let i = 0; i < 230; i++) {
+    for (let i = 0; i < 180; i++) {
       const pct = (i * 0.017 + 0.05) % 1;
       const side = i % 2 ? 1 : -1;
       const dist = 95 + (i % 11) * 16 + rndS() * 10;
@@ -744,7 +744,7 @@
     /* ---- bare twisty trees ---- */
     const bark = toon(0x8a5a6e);
     const treeBuckets = [[], [], []];
-    for (let i = 0; i < 80; i++) {
+    for (let i = 0; i < 64; i++) {
       const pct = (i + 0.4) / 64;
       const side = i % 2 ? -1 : 1;
       const a = along(pct, side, 110 + (i % 7) * 16);

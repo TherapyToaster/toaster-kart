@@ -1,26 +1,24 @@
 /* Toaster Tide Run — Surf City there-and-back track data + typemap.
    Self-contained: only registers into TRACK_CATALOG / buildTrack. */
 (function (G) {
-  const SIZE = 3072;
+  const SIZE = 2048;
   const TYPE = { OFF: 0, ROAD: 1, BOOST: 2, SHOULDER: 3, CHECK: 4, WATER: 5 };
   const ROAD_W = 88;
-  const CREST_H = 180;
-  const RAB_R = 280;
-  const LAPS = 2;
-  const ISLAND = { x: 2238.33, y: 2677.20 };
-  const MAINLAND = { x: 833.67, y: 394.80 };
+  const CREST_H = 70;
+  const RAB_R = 150;
+  const ISLAND = { x: 1328.83, y: 1519.32 };
+  const MAINLAND = { x: 719.17, y: 528.68 };
 
-  /* Closed Catmull-Rom control points, y-down, start on the island-bound deck.
-     World is 3072 so the high-rise and both roundabouts can grow together. */
+  /* Closed Catmull-Rom control points, y-down, start on the island-bound deck. */
   const RAW = [
-    [958.3, 869.5], [1025.3, 1060.6], [1092.3, 1251.7], [1159.3, 1442.9], [1243.2, 1658.0],
-    [1296.9, 1767.1], [1421.6, 1981.7], [1567.7, 2184.6], [1644.8, 2274.4], [1804.4, 2431.0],
-    [1960.9, 2627.4], [1939.9, 2691.3], [2106.0, 2923.9], [2239.8, 2957.2], [2373.4, 2922.5],
-    [2474.2, 2828.1], [2493.2, 2561.3], [2406.8, 2453.5], [2279.6, 2400.1], [2142.1, 2414.1],
-    [2001.0, 2476.8], [1821.1, 2270.3], [1689.6, 2145.5], [1554.9, 1978.6], [1435.7, 1787.1],
-    [1342.9, 1593.7], [1277.2, 1409.3], [1210.3, 1218.3], [1143.2, 1027.0], [1109.8, 931.4],
-    [1066.6, 782.4], [1086.7, 514.9], [1113.2, 379.0], [971.9, 151.2], [838.2, 114.8],
-    [703.7, 146.7], [600.8, 239.4], [576.8, 506.5], [661.7, 615.7], [788.4, 671.1],
+    [704.5, 777.0], [712.8, 872.8], [721.1, 968.5], [729.4, 1064.3], [745.9, 1169.9],
+    [763.7, 1220.6], [814.8, 1315.6], [887.0, 1398.3], [929.3, 1431.8], [1024.6, 1483.8],
+    [1122.7, 1513.9], [1169.0, 1526.9], [1257.9, 1651.5], [1329.6, 1669.3], [1401.2, 1650.7],
+    [1455.2, 1600.2], [1465.4, 1457.2], [1419.1, 1399.5], [1350.9, 1370.9], [1277.3, 1378.4],
+    [1168.2, 1410.4], [1079.3, 1384.8], [999.8, 1344.5], [928.2, 1280.1], [875.8, 1197.4],
+    [846.4, 1106.8], [837.5, 1014.7], [829.2, 919.0], [820.9, 823.2], [816.8, 775.3],
+    [808.4, 679.6], [854.7, 593.0], [868.9, 520.2], [793.2, 398.2], [721.6, 378.7],
+    [649.5, 395.8], [594.4, 445.4], [581.6, 588.5], [627.0, 647.0], [694.9, 676.7],
   ];
 
   const AXIS_DX = MAINLAND.x - ISLAND.x;
@@ -87,54 +85,6 @@
     }
     path.forEach((p) => { p.total = total; });
 
-    /* Put s=0 at the foot of the outbound climb so the race (and title hero)
-       starts looking up the span, not already halfway to the crest. */
-    (function rotateToRampFoot() {
-      let startI = 0, best = 1e15;
-      const want = RAMP_START + 40;
-      for (let i = 0; i < path.length; i++) {
-        const p = path[i];
-        const dM = Math.hypot(p.x - MAINLAND.x, p.y - MAINLAND.y);
-        const towardIsl = p.dx * AXIS_UX + p.dy * AXIS_UY; /* AXIS runs island→mainland */
-        if (towardIsl >= 0) continue;
-        const err = Math.abs(dM - want);
-        if (err < best) { best = err; startI = i; }
-      }
-      if (!startI) return;
-      const rotated = path.slice(startI).concat(path.slice(0, startI));
-      let s = 0;
-      for (const p of rotated) { p.s = s; s += p.len; }
-      path.length = 0;
-      Array.prototype.push.apply(path, rotated);
-      total = s;
-      path.forEach((p) => { p.total = total; });
-    })();
-
-    /* Path sections: first/last samples inside each RAB (hysteresis-free),
-       so a brief Catmull bulge at the lip cannot close the loop early. */
-    let islEnterS = 0.24 * total, islExitS = 0.50 * total, mainEnterS = 0.73 * total;
-    (function markSections() {
-      const lim = RAB_R + 24;
-      let firstIsl = -1, lastIsl = -1, firstMain = -1;
-      for (const p of path) {
-        if (Math.hypot(p.x - ISLAND.x, p.y - ISLAND.y) < lim) {
-          if (firstIsl < 0) firstIsl = p.s;
-          lastIsl = p.s;
-        }
-      }
-      if (firstIsl >= 0) { islEnterS = firstIsl; islExitS = lastIsl; }
-      /* Mainland wraps near s=0 after the start is rotated to the ramp foot,
-         so pick the first mainland hit after the island exit. */
-      for (const p of path) {
-        if (p.s <= lastIsl + 80) continue;
-        if (Math.hypot(p.x - MAINLAND.x, p.y - MAINLAND.y) < lim) {
-          firstMain = p.s;
-          break;
-        }
-      }
-      if (firstMain >= 0) mainEnterS = firstMain;
-    })();
-
     const map = document.createElement("canvas");
     map.width = SIZE; map.height = SIZE;
     const mctx = map.getContext("2d");
@@ -193,8 +143,8 @@
       const segs = [];
       const outPts = [], retPts = [];
       for (const p of path) {
-        if (p.s < islEnterS) outPts.push(p);
-        else if (p.s > islExitS && p.s < mainEnterS) retPts.push(p);
+        if (p.s < 0.36 * total) outPts.push(p);
+        else if (p.s > 0.44 * total && p.s < 0.84 * total) retPts.push(p);
       }
       for (let i = 0; i < outPts.length; i++) {
         const p = outPts[i];
@@ -223,7 +173,7 @@
     /* Water under the actual deck + a sound band + the SE ocean. Road stamps over. */
     function stampWater(x, y, rad) {
       /* Keep circulating roadways and their infields dry. */
-      const keep = RAB_R + ROAD_W + 28;
+      const keep = RAB_R + ROAD_W * 0.55;
       let r = rad;
       const dI = Math.hypot(x - ISLAND.x, y - ISLAND.y);
       const dM = Math.hypot(x - MAINLAND.x, y - MAINLAND.y);
@@ -248,12 +198,11 @@
       if (s < 90 || AXIS_LEN - s < 90) continue;
       stampWater(x, y, 90);
     }
-    /* ocean off the island beach (east / south-east), kept off the circulating road */
-    const oceanOriginX = ISLAND.x + 420, oceanOriginY = ISLAND.y + 180;
+    /* ocean off the island beach (east / south-east) */
     for (let i = 0; i < 80; i++) {
-      stampWater(oceanOriginX + (i % 10) * 40, oceanOriginY + ((i / 10) | 0) * 50, 90);
+      stampWater(1680 + (i % 10) * 40, 1480 + ((i / 10) | 0) * 50, 90);
     }
-    for (let i = 0; i < 40; i++) stampWater(oceanOriginX - 80 + i * 12, oceanOriginY + 220, 70);
+    for (let i = 0; i < 40; i++) stampWater(1580 + i * 12, 1750, 70);
 
     /* shoulders only on the outside of each carriageway so the median stays empty */
     function nearestMedian(x, y) {
@@ -284,16 +233,6 @@
       const shade = ((p.s / 8) & 1) ? 0 : 8;
       stamp(p.x, p.y, 48 + shade, 50 + shade, 58 + shade, TYPE.ROAD, ROAD_W / 2);
     }
-    /* Fast hairpin runoff — a wide apron so a 260+ entry can run a little
-       wide without sinking into grass and stalling the circulating lane. */
-    function stampRabApron(cx, cy) {
-      for (let a = 0; a < Math.PI * 2; a += 0.03) {
-        const r = RAB_R + ROAD_W * 0.5 + 16;
-        stamp(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 48, 50, 58, TYPE.ROAD, 24);
-      }
-    }
-    stampRabApron(ISLAND.x, ISLAND.y);
-    stampRabApron(MAINLAND.x, MAINLAND.y);
 
     /* start / finish checkers */
     const start = path[0];
@@ -309,8 +248,9 @@
     }
 
     /* crest boosts — highest point on each carriageway (the deck is offset from the RAB axis) */
-    function highestOnRange(a, b) {
+    function highestOnHalf(fromFrac, toFrac) {
       let best = path[0], bh = -1;
+      const a = fromFrac * total, b = toFrac * total;
       for (const p of path) {
         if (p.s < a || p.s > b) continue;
         const h = heightAt(p.x, p.y);
@@ -318,8 +258,8 @@
       }
       return best;
     }
-    const crestOut = highestOnRange(0.0, islEnterS);
-    const crestRet = highestOnRange(islExitS, mainEnterS);
+    const crestOut = highestOnHalf(0.0, 0.35);
+    const crestRet = highestOnHalf(0.45, 0.85);
     const boosts = [];
     function paintBoost(p) {
       const nx = -p.dy, ny = p.dx;
@@ -338,54 +278,15 @@
     /* Shortcut: Soundside Toast Park boardwalk — stay on the outbound side of
        the island pocket, then jump a marsh channel onto the return climb.
        (A straight cut through the original park coords would pave over the return.) */
-    /* Leave the outbound just as the descent meets grade, hook south into the
-       park, then jump a marsh gap onto the start of the return climb. */
-    const entry = atPath(path, Math.max(0, islEnterS - 90));
-    const land = atPath(path, islExitS + 40);
-    function awayFromRab(x, y, minD) {
-      const dx = x - ISLAND.x, dy = y - ISLAND.y, d = Math.hypot(dx, dy) || 1;
-      if (d >= minD) return { x, y };
-      const s = minD / d;
-      return { x: ISLAND.x + dx * s, y: ISLAND.y + dy * s };
-    }
-    function pathClear(x, y, minD) {
-      for (let s = 0; s < total; s += 10) {
-        const q = atPath(path, s);
-        if (Math.hypot(q.x - x, q.y - y) < minD) return false;
-      }
-      return true;
-    }
-    const minPocket = RAB_R + ROAD_W * 0.75 + 20;
-    /* Push due-south (and slightly outward) from the entry so the boardwalk
-       sits in the island pocket. Do not lerp toward land — entry and land are
-       only ~120 units apart, and that lerp sat mid on the official path. */
-    const ex = entry.x - ISLAND.x, ey = entry.y - ISLAND.y, el = Math.hypot(ex, ey) || 1;
-    let px = 0, py = 1;
-    if (ex / el * px + ey / el * py < 0) { /* prefer outward from the RAB */ }
-    let midA = { x: entry.x, y: entry.y }, rampPt = { x: entry.x, y: entry.y };
-    for (let dist = 130; dist <= 280; dist += 8) {
-      const candMid = awayFromRab(entry.x + px * (dist * 0.45) + (ex / el) * 18, entry.y + py * (dist * 0.45) + (ey / el) * 18, minPocket);
-      const candRamp = awayFromRab(entry.x + px * dist + (ex / el) * 30, entry.y + py * dist + (ey / el) * 30, minPocket);
-      const midGap = Math.hypot(candRamp.x - candMid.x, candRamp.y - candMid.y);
-      if (midGap < 70) continue;
-      if (pathClear(candMid.x, candMid.y, 52) && pathClear(candRamp.x, candRamp.y, 70)) {
-        midA = candMid; rampPt = candRamp; break;
-      }
-    }
-    /* Launch 48 covers ~180-200 units at race speed; leave the landing unpaved. */
-    (function tuneGap() {
-      const want = 185;
-      const gdx = land.x - rampPt.x, gdy = land.y - rampPt.y, glen = Math.hypot(gdx, gdy) || 1;
-      let cand = awayFromRab(land.x - gdx / glen * want, land.y - gdy / glen * want, minPocket);
-      const midGap = Math.hypot(cand.x - midA.x, cand.y - midA.y);
-      if (midGap >= 70 && pathClear(cand.x, cand.y, 48)) rampPt = cand;
-    })();
-    const park = { x: midA.x, y: midA.y };
+    const entry = atPath(path, 0.2085 * total);
+    const land = atPath(path, 0.5072 * total);
+    const park = { x: 1100, y: 1590 };
+    const midA = { x: 1020, y: 1515 };
+    const rampPt = { x: 1100, y: 1590 };
     const landPt = { x: land.x, y: land.y, s: land.s };
-    /* Narrow wood-colored typ so the approach does not smear asphalt or grass. */
-    const SH = 8;
-    stampSeg(entry.x, entry.y, midA.x, midA.y, SH, 126, 96, 62, TYPE.ROAD);
-    stampSeg(midA.x, midA.y, rampPt.x, rampPt.y, SH, 126, 96, 62, TYPE.ROAD);
+    const SH = ROAD_W * 0.42;
+    stampSeg(entry.x, entry.y, midA.x, midA.y, SH, 40, 40, 46, TYPE.ROAD);
+    stampSeg(midA.x, midA.y, rampPt.x, rampPt.y, SH, 40, 40, 46, TYPE.ROAD);
     /* Do not pave the jump gap — landing is the official return road. */
     /* Marsh pond off the boardwalk, official line, and jump corridor. */
     const lake = { x: park.x - 10, y: park.y + 80, rx: 26, ry: 20 };
@@ -439,7 +340,7 @@
       {
         byPos: true, x: rampPt.x, y: rampPt.y,
         ang: Math.atan2(landPt.x - rampPt.x, landPt.y - rampPt.y),
-        rad: 28, launch: 48, boost: true, shortcut: true,
+        rad: 24, launch: 48, boost: true, shortcut: true,
         aimX: landPt.x, aimY: landPt.y,
       },
     ];
@@ -525,9 +426,8 @@
       roadW: ROAD_W, dealership: null,
       noCenterDashes: true,
       crestH: CREST_H,
-      laps: LAPS,
+      laps: 4,
       islandRab: ISLAND, mainlandRab: MAINLAND, rabR: RAB_R,
-      islEnterS, islExitS, mainEnterS, bridgeSpan: AXIS_LEN - 2 * RAMP_START,
       crestOut: { x: crestOut.x, y: crestOut.y, s: crestOut.s },
       crestRet: { x: crestRet.x, y: crestRet.y, s: crestRet.s },
       park: { x: park.x, y: park.y },
@@ -562,7 +462,7 @@
   const cat = G.TRACK_CATALOG || (G.TRACK_CATALOG = []);
   if (!cat.some((t) => t.id === "surfcity")) {
     const gy = cat.findIndex((t) => t.id === "graveyard");
-    const entry = { id: "surfcity", name: "Toaster Tide Run", short: "Tide Run", laps: LAPS };
+    const entry = { id: "surfcity", name: "Toaster Tide Run", short: "Tide Run", laps: 4 };
     if (gy >= 0) cat.splice(gy, 0, entry);
     else cat.push(entry);
   }
@@ -576,5 +476,5 @@
     return _build ? _build(id) : null;
   };
   G.buildSurfCityTrack = buildSurfCityTrack;
-  G.SURFCITY = { SIZE, ROAD_W, CREST_H, RAB_R, LAPS, ISLAND, MAINLAND, AXIS_LEN, AXIS_UX, AXIS_UY, RAMP_START, heightAt, axisT };
+  G.SURFCITY = { SIZE, ROAD_W, CREST_H, RAB_R, ISLAND, MAINLAND, AXIS_LEN, AXIS_UX, AXIS_UY, heightAt, axisT };
 })(window.TK = window.TK || {});

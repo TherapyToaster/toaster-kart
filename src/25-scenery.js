@@ -14,7 +14,6 @@
 
   /* Curved trunk with ring segments + drooping multi-leaflet fronds */
   G.buildPalm = function (mats, seed) {
-    if (G.isReal && G.isReal() && G.buildRealPalm) return G.buildRealPalm(mats, seed);
     const g = new (THREE().Group)();
     const rnd = seeded(seed || ((Math.random() * 1000) | 0));
     const lean = (rnd() - 0.5) * 0.35;
@@ -106,7 +105,6 @@
   /* Chunky cartoon beach house: short fat stilts, rounded-corner body,
      puffy dome roof with a fat eave, round windows, arched door. */
   G.buildHouse = function (mats, seed) {
-    if (G.isReal && G.isReal() && G.buildRealHouse) return G.buildRealHouse(mats, seed);
     const T = THREE();
     const g = new T.Group();
     const rnd = seeded(seed || 1);
@@ -449,7 +447,7 @@
     /* sandy beach strip */
     const sand = new (THREE().Mesh)(
       new (THREE().PlaneGeometry)(4200, 220),
-      new (THREE().MeshStandardMaterial)({ color: 0xc8b080, roughness: 0.95, userData: { sand: true } })
+      new (THREE().MeshStandardMaterial)({ color: 0xc8b080, roughness: 0.95 })
     );
     sand.rotation.x = -Math.PI / 2;
     sand.position.set(cx, 0.05, cz + 1120);
@@ -519,7 +517,7 @@
 
     /* palm grove along the beach so the coast shot isn't an empty lawn */
     if (!G._palms) G._palms = [];
-    for (let i = 0; i < 32; i++) {
+    for (let i = 0; i < 22; i++) {
       const palm = G.buildPalm(mats, 200 + i);
       const px = cx - 420 + (i * 55) + ((i * 17) % 40);
       const pz = cz + 880 + ((i * 29) % 160);
@@ -817,7 +815,7 @@
       if (ix < 0 || iy < 0 || ix >= SIZE || iy >= SIZE) return 0;
       return typ[iy * SIZE + ix];
     }
-    for (let i = 0; i < 1500; i++) {
+    for (let i = 0; i < 900; i++) {
       const x = 80 + rnd() * (SIZE - 160);
       const z = 80 + rnd() * (SIZE - 160);
       const t = typAt(x, z);
@@ -829,14 +827,14 @@
       };
       (i % 3 === 0 ? tuftsB : tufts).push(item);
     }
-    for (let i = 0; i < 160; i++) {
+    for (let i = 0; i < 80; i++) {
       const x = 80 + rnd() * (SIZE - 160);
       const z = 80 + rnd() * (SIZE - 160);
       const t = typAt(x, z);
       if (t === 1 || t === 2 || t === 5) continue;
       rocks.push({
         x: x, y: 0.2, z: z, ry: rnd() * 6,
-        sx: 0.7 + rnd() * 1.1, sy: 0.45 + rnd() * 0.55, sz: 0.7 + rnd() * 1.0,
+        sx: 0.4 + rnd() * 0.8, sy: 0.25 + rnd() * 0.35, sz: 0.4 + rnd() * 0.7,
       });
     }
     function inst(geo, mat, list) {

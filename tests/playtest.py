@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """Headless Chrome playtest: WebGL boot, race, items/drift, screenshots."""
-import json
 import os
 import sys
-import base64
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,11 +43,6 @@ def main():
             launch["executable_path"] = "/usr/local/bin/box-chrome"
         browser = p.chromium.launch(**launch)
         page = browser.new_page(viewport={"width": 1280, "height": 720}, device_scale_factor=1)
-        page.set_default_timeout(180000)
-        _cdp = page.context.new_cdp_session(page)
-        def cdp_shot(path):
-            data = _cdp.send("Page.captureScreenshot", {"format": "png", "fromSurface": True})
-            Path(path).write_bytes(base64.b64decode(data["data"]))
         page.on("console", lambda m: logs.append(f"{m.type}: {m.text}") or errors.append(m.text) if m.type == "error" else None)
         page.on("pageerror", lambda e: errors.append(f"pageerror: {e}\n{getattr(e, 'stack', '')}"))
         page.goto(url, wait_until="load")
@@ -62,7 +55,7 @@ def main():
             print("boot ok")
 
         # Title
-        cdp_shot((SHOT_TITLE))
+        page.screenshot(path=str(SHOT_TITLE), full_page=False)
         print("wrote", SHOT_TITLE)
 
         # Steering: from the start line, ArrowLeft must move the truck
@@ -142,10 +135,11 @@ def main():
         # Close 3/4 of Coty's truck
         page.evaluate("() => window.TOASTYKART.debug.showroom()")
         page.wait_for_timeout(400)
-        cdp_shot((SHOT_TRUCK))
+        page.screenshot(path=str(SHOT_TRUCK), full_page=False)
         print("wrote", SHOT_TRUCK)
 
         # 8-angle watertight-body contact sheet
+        import base64
         data = page.evaluate("() => window.TOASTYKART.debug.orbitDataURL()")
         if data and data.startswith("data:image"):
             SHOT_ORBIT.write_bytes(base64.b64decode(data.split(",", 1)[1]))
@@ -158,13 +152,13 @@ def main():
         # Lineup of the field
         page.evaluate("() => window.TOASTYKART.debug.lineup()")
         page.wait_for_timeout(400)
-        cdp_shot((SHOT_RIVALS))
+        page.screenshot(path=str(SHOT_RIVALS), full_page=False)
         print("wrote", SHOT_RIVALS)
 
         # Wide scenery: palms, birds, distant coast / skyline
         page.evaluate("() => window.TOASTYKART.debug.frameScenery()")
         page.wait_for_timeout(250)
-        cdp_shot((SHOT_SCENERY))
+        page.screenshot(path=str(SHOT_SCENERY), full_page=False)
         print("wrote", SHOT_SCENERY)
 
         # Reset to a fresh race (lineup moved karts)
@@ -211,15 +205,11 @@ def main():
             errors.append(f"player did not seem to move: speed={info['playerSpeed']} moved={info['moved']}")
         if len(info["karts"]) < 7:
             errors.append(f"expected 7 racers, got {len(info['karts'])}")
-        cdp_shot((SHOT_RACE))
+        page.screenshot(path=str(SHOT_RACE), full_page=False)
         print("wrote", SHOT_RACE)
 
-        rocket_now = page.evaluate("""() => {
-          const G = window.TOASTYKART;
-          G.debug.giveItem('rocket');
-          G.usePlayerItem();
-          return G.field.projectiles.length;
-        }""")
+        page.evaluate("() => { window.TOASTYKART.debug.giveItem('rocket'); window.TOASTYKART.usePlayerItem(); }")
+        rocket_now = page.evaluate("() => window.TOASTYKART.field.projectiles.length")
         print("rocket immediately", rocket_now)
         if rocket_now < 1:
             errors.append("Toast Rocket did not spawn")
@@ -279,7 +269,7 @@ def main():
             errors.append(f"shortcut typ map did not open: {smashed}")
         page.evaluate("() => window.TOASTYKART.debug.frameSmash()")
         page.wait_for_timeout(200)
-        cdp_shot((SHOT_SMASH))
+        page.screenshot(path=str(SHOT_SMASH), full_page=False)
         print("wrote", SHOT_SMASH)
 
         # resetRace must restore the typ map / glass
@@ -332,64 +322,6 @@ def main():
             errors.append(f"puddle should spin exactly once, got {puddle}")
         if puddle["controlIn"] < 0 or puddle["controlIn"] > 1.2:
             errors.append(f"control was not back within 1.2s after puddle spin: {puddle}")
-
-        # gfx/physics pass: 3-tier drift boost + wall glance (vs dead stop)
-        phys = page.evaluate("""() => {
-          const G = window.TOASTYKART;
-          G.selectTrack("suburb"); G.resetRace(G.field); G.debug.startRaceNow();
-          const p = G.field.player, T = G.track, start = T.pointAt(0);
-          p.x = start.x; p.y = start.y; p.ang = Math.atan2(start.dy, start.dx);
-          p.speed = 200; p.vx = Math.cos(p.ang)*200; p.vy = Math.sin(p.ang)*200;
-          const keys = G.input.keys;
-          keys.accel = true; keys.left = true; keys.drift = true;
-          const tiers = [];
-          let last = 0;
-          for (let i = 0; i < 180; i++) {
-            G.debug.tick(1/60, false);
-            if (p.driftTier !== last) { tiers.push({ t: (i+1)/60, tier: p.driftTier }); last = p.driftTier; }
-          }
-          const held = p.driftTier;
-          keys.drift = false; keys.left = false;
-          G.debug.tick(1/60, false);
-          const drift = { tiers, held, boostT: p.boostT, kind: p.boostKind };
-          keys.accel = false;
-
-          G.selectTrack("surfcity"); G.resetRace(G.field); G.debug.startRaceNow();
-          const Tw = G.track, walls = Tw.walls || [];
-          let wall = null;
-          function offset(w, sign) {
-            const ca = Math.cos(w.ang), sa = Math.sin(w.ang);
-            const d = (w.hd || 2) + 8;
-            return { x: w.x - sa * d * sign, y: w.y + ca * d * sign, ang: w.ang + 0.35 * sign };
-          }
-          for (let i = 0; i < walls.length && !wall; i++) {
-            const w = walls[i];
-            for (const sign of [1, -1]) {
-              const o = offset(w, sign);
-              if (Tw.onRoad && !Tw.onRoad(o.x, o.y)) continue;
-              const k = G.field.player;
-              k.x = o.x; k.y = o.y; k.alt = (Tw.heightAt ? Tw.heightAt(o.x, o.y) : (w.y0 || 0));
-              k.vz = 0; k.jumpId = -1; k._prevGround = k.alt;
-              k.ang = o.ang; k.speed = 180; k.vx = Math.cos(o.ang)*180; k.vy = Math.sin(o.ang)*180;
-              G.debug.tick(0.25, false);
-              wall = { speed: k.speed, keep: k.speed / 180, onRoad: !!(Tw.onRoad && Tw.onRoad(k.x, k.y)) };
-              break;
-            }
-          }
-          return { drift, wall };
-        }""")
-        print("phys", phys)
-        dtiers = {t.get("tier") for t in (phys.get("drift") or {}).get("tiers") or []}
-        if not {1, 2, 3}.issubset(dtiers):
-            errors.append(f"expected 3 drift tiers (mini/super/ultra), got {phys.get('drift')}")
-        kind = (phys.get("drift") or {}).get("kind")
-        if kind not in ("mini", "super", "ultra"):
-            errors.append(f"drift release should grant mini/super/ultra boost, got {phys.get('drift')}")
-        if ((phys.get("drift") or {}).get("boostT") or 0) < 0.4:
-            errors.append(f"drift boost too short: {phys.get('drift')}")
-        wall = phys.get("wall") or {}
-        if (wall.get("keep") or 0) < 0.7:
-            errors.append(f"wall should glance instead of a dead stop: {wall}")
 
         # Shortcut: drive the side road, lap still counts, time save vs the hook
         shortcut = page.evaluate("""() => {
@@ -541,11 +473,11 @@ def main():
           G.debug.frameShortcutEntrance();
         }""")
         page.wait_for_timeout(180)
-        cdp_shot((SHOT_SHORTCUT_ENTER))
+        page.screenshot(path=str(SHOT_SHORTCUT_ENTER), full_page=False)
         print("wrote", SHOT_SHORTCUT_ENTER)
         page.evaluate("() => window.TOASTYKART.debug.frameShortcutJump()")
         page.wait_for_timeout(180)
-        cdp_shot((SHOT_SHORTCUT_JUMP))
+        page.screenshot(path=str(SHOT_SHORTCUT_JUMP), full_page=False)
         print("wrote", SHOT_SHORTCUT_JUMP)
         page.evaluate("""() => {
           const G = window.TOASTYKART;
@@ -567,7 +499,7 @@ def main():
             page.evaluate(f"() => window.TOASTYKART.debug.frameCompare({key!r})")
             page.wait_for_timeout(180)
             dest = tmp / f"compare-{key}.png"
-            cdp_shot((dest))
+            page.screenshot(path=str(dest), full_page=False)
             shots.append((title, refp, dest))
         page.evaluate("() => window.TOASTYKART.debug.restoreAfterCompare()")
         # composite 3 rows, ref | in-game, 640x360 each cell
@@ -600,7 +532,7 @@ def main():
         page.evaluate("() => { const G = window.TOASTYKART; G.resetRace(G.field); G.debug.showroom(); G.debug.frameArtCompare(); }")
         page.wait_for_timeout(220)
         art_game = tmp / "compare-art-game.png"
-        cdp_shot((art_game))
+        page.screenshot(path=str(art_game), full_page=False)
         art_ref = ROOT / "ref" / "model-ref.png"
         art_canvas = Image.new("RGB", (cw * 2 + 24, ch + 48), (12, 10, 16))
         ad = ImageDraw.Draw(art_canvas)
@@ -624,7 +556,7 @@ def main():
 
         page.evaluate("() => window.TOASTYKART.debug.frameRear()")
         page.wait_for_timeout(180)
-        cdp_shot((SHOT_REAR))
+        page.screenshot(path=str(SHOT_REAR), full_page=False)
         print("wrote", SHOT_REAR)
         page.evaluate("() => window.TOASTYKART.debug.restoreAfterCompare()")
         if restored["shortcut"]:
@@ -688,11 +620,11 @@ def main():
         page.wait_for_timeout(900)
         page.evaluate("() => { const G = window.TOASTYKART; G.ohYeahT = 0; G.shakeT = 0; }")
         page.wait_for_timeout(60)
-        cdp_shot((SHOT_GRAVEYARD))
+        page.screenshot(path=str(SHOT_GRAVEYARD), full_page=False)
         print("wrote", SHOT_GRAVEYARD)
         page.evaluate("() => window.TOASTYKART.debug.frameGraveyardWide()")
         page.wait_for_timeout(200)
-        cdp_shot((SHOT_GRAVEYARD_WIDE))
+        page.screenshot(path=str(SHOT_GRAVEYARD_WIDE), full_page=False)
         print("wrote", SHOT_GRAVEYARD_WIDE)
         page.evaluate("() => { const G = window.TOASTYKART; G.selectTrack('suburb'); G.resetRace(G.field); }")
 
@@ -723,9 +655,7 @@ def main():
             p.alt = T.heightAt ? T.heightAt(p.x, p.y) : 0;
             p.vz = 0; p.jumpId = -1; p.spinT = 0; p.spinImmuneT = 0;
             p.laps = 0; p.nextCheck = nextCheck; p.finished = false;
-            p._onShortcutJump = false;
             p.s = T.nearestS(p.x, p.y);
-            if (G.shortcutT) G.shortcutT = 0;
           }
           function pathPts(fromS, toS, step, r) {
             const pts = [];
@@ -870,17 +800,6 @@ def main():
 
         page.keyboard.up("ArrowUp")
         browser.close()
-
-    before_path = ROOT / "review" / "gfx5-metrics-before.json"
-    if before_path.exists():
-        try:
-            before = json.loads(before_path.read_text())
-            print("metrics before vs this run (steer/phys printed above; baseline file):")
-            bsteer = before.get("steer") or {}
-            print("  baseline steer L/R dAng", (bsteer.get("left") or {}).get("dAng"), (bsteer.get("right") or {}).get("dAng"),
-                  "drift", before.get("drift"), "wall", (before.get("extra") or {}).get("wall"))
-        except Exception as e:
-            print("could not read baseline metrics", e)
 
     print("console lines:", len(logs))
     for line in logs:

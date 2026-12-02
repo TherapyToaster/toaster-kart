@@ -10,11 +10,9 @@ OUT = ROOT / "index.html"
 
 CSS = """
 html,body{margin:0;padding:0;background:#050506;overflow:hidden;height:100%;width:100%;
-  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
-  -webkit-tap-highlight-color:transparent;overscroll-behavior:none;}
-#wrap{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:100%;background:#050506;
-  touch-action:none;-webkit-touch-callout:none;overscroll-behavior:none;}
-#c,#hud{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;-webkit-touch-callout:none;}
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;}
+#wrap{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:100%;background:#050506;}
+#c,#hud{position:absolute;inset:0;width:100%;height:100%;display:block;}
 #c{z-index:0;background:#140818;}
 #hud{z-index:1;pointer-events:auto;}
 """.strip()

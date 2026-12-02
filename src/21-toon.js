@@ -94,7 +94,6 @@
 
   G.applyInk = function (root, thickness) {
     if (!root) return;
-    if (G.isReal && G.isReal()) return;
     thickness = thickness == null ? 0.20 : thickness;
     const meshes = [];
     root.traverse(function (m) {

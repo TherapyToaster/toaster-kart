@@ -25,8 +25,7 @@
   G.texLinear = function (c) {
     const tx = new (THREE().CanvasTexture)(c);
     tx.colorSpace = THREE().SRGBColorSpace;
-    tx.anisotropy = (G.maxAniso && G.maxAniso()) || 8;
-    tx.generateMipmaps = true;
+    tx.anisotropy = 8;
     tx.minFilter = THREE().LinearMipmapLinearFilter;
     tx.magFilter = THREE().LinearFilter;
     tx.needsUpdate = true;
@@ -237,31 +236,28 @@
     return tx;
   };
 
-  /* Original grille emblem: a little slice of toast (no real-brand shapes). */
-  G.makeToastBadgeTexture = function (bg) {
+  G.makeBowtieTexture = function (bg) {
     const { c, ctx } = G.makeCanvas(256, 128);
     ctx.fillStyle = bg || "#111111";
     ctx.fillRect(0, 0, 256, 128);
-    function slice(inset, col) {
-      ctx.beginPath();
-      ctx.moveTo(88 + inset, 112 - inset);
-      ctx.lineTo(88 + inset, 52);
-      ctx.arc(104, 44, 22 - inset, Math.PI, Math.PI * 1.75);
-      ctx.arc(152, 44, 22 - inset, Math.PI * 1.25, 0);
-      ctx.lineTo(168 - inset, 112 - inset);
-      ctx.closePath();
-      ctx.fillStyle = col; ctx.fill();
-    }
-    slice(0, "#a8641c");
-    slice(7, "#f2c26a");
-    ctx.fillStyle = "#7a3a10";
-    ctx.beginPath(); ctx.arc(116, 70, 4, 0, Math.PI * 2); ctx.arc(140, 70, 4, 0, Math.PI * 2); ctx.fill();
-    ctx.lineWidth = 4; ctx.strokeStyle = "#7a3a10";
-    ctx.beginPath(); ctx.arc(128, 82, 12, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+    ctx.fillStyle = "#c8a030";
+    ctx.beginPath();
+    ctx.moveTo(18, 64);
+    ctx.lineTo(70, 28);
+    ctx.lineTo(186, 28);
+    ctx.lineTo(238, 64);
+    ctx.lineTo(186, 100);
+    ctx.lineTo(70, 100);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#8a7018";
+    ctx.strokeStyle = "#f0d878";
+    ctx.lineWidth = 3;
+    ctx.stroke();
     return G.texLinear(c);
   };
 
-  G.makeMotorsSignTexture = function () {
+  G.makeChevySignTexture = function () {
     const { c, ctx } = G.makeCanvas(2048, 384);
     ctx.fillStyle = "#ffd400";
     ctx.fillRect(0, 0, 2048, 384);
@@ -315,37 +311,17 @@
   G.buildMaterials = function (envMap) {
     const grad = G.toonGradient ? G.toonGradient() : null;
     G._toonGrad = grad;
-    const real = G.isReal && G.isReal();
     const paint = function (hex, extras) {
       const e = Object.assign({}, extras || {});
-      if (real) {
-        return new (THREE().MeshStandardMaterial)(Object.assign({
-          color: hex, roughness: e.roughness != null ? e.roughness : 0.72,
-          metalness: e.metalness != null ? e.metalness : 0.04,
-          envMap: envMap || G.envMap || null,
-          envMapIntensity: e.envMapIntensity != null ? e.envMapIntensity : 0.45,
-        }, e));
-      }
       delete e.metalness; delete e.roughness; delete e.envMap; delete e.envMapIntensity;
       return new (THREE().MeshToonMaterial)(Object.assign({
         color: hex, gradientMap: grad,
       }, e));
     };
-    /* Player-truck stainless. */
+    /* Player-truck stainless: white albedo so the sampled 3-band gradient is the color. */
     const steelGrad = (G.steelGradient && G.steelGradient()) || grad;
-    const steelMaps = (real && G.makeBrushSteelMaps) ? G.makeBrushSteelMaps() : null;
-    const steel = real
-      ? new (THREE().MeshPhysicalMaterial)({
-          color: 0xd4d3cf, metalness: 0.82, roughness: 0.30, envMap: envMap || null,
-          envMapIntensity: 0.85, clearcoat: 0.10, clearcoatRoughness: 0.45,
-          map: steelMaps && steelMaps.map, roughnessMap: steelMaps && steelMaps.roughnessMap,
-        })
-      : new (THREE().MeshToonMaterial)({ color: 0xffffff, gradientMap: steelGrad });
-    const steelDark = real
-      ? new (THREE().MeshPhysicalMaterial)({
-          color: 0x9aa0aa, metalness: 0.9, roughness: 0.4, envMap: envMap || null, envMapIntensity: 0.9,
-        })
-      : new (THREE().MeshToonMaterial)({ color: 0xffffff, gradientMap: steelGrad });
+    const steel = new (THREE().MeshToonMaterial)({ color: 0xffffff, gradientMap: steelGrad });
+    const steelDark = new (THREE().MeshToonMaterial)({ color: 0xffffff, gradientMap: steelGrad });
     const steelShade = new (THREE().MeshBasicMaterial)({ color: 0xb4b6bc, map: G.makeInkHatchTexture("#b4b6bc", "rgba(30,30,36,0.5)", 11) });
     const steelMid = new (THREE().MeshBasicMaterial)({ color: 0xd0d2d8 });
     const steelLit = new (THREE().MeshBasicMaterial)({ color: 0xffffff, map: G.makeBrushedTailgateTexture() });
@@ -353,26 +329,12 @@
       steel, steelDark, steelShade, steelMid, steelLit,
       cladding: new (THREE().MeshBasicMaterial)({ color: 0x4a4e56, toneMapped: false }),
       tonneau: paint(0x5a5a62),
-      glass: real
-        ? new (THREE().MeshPhysicalMaterial)({
-            color: 0x8aa0b8, metalness: 0.05, roughness: 0.05, transmission: 0.0,
-            transparent: true, opacity: 0.42, envMap: envMap || null, envMapIntensity: 1.3,
-            clearcoat: 1, clearcoatRoughness: 0.04, ior: 1.45, side: THREE().DoubleSide,
-          })
-        : new (THREE().MeshBasicMaterial)({ color: 0xffffff, map: G.makeGlassHatchTexture(), transparent: true, opacity: 0.92 }),
-      rubber: real
-        ? new (THREE().MeshStandardMaterial)({ color: 0x1a1a1c, roughness: 0.92, metalness: 0.02 })
-        : paint(0x3a3a40),
+      glass: new (THREE().MeshBasicMaterial)({ color: 0xffffff, map: G.makeGlassHatchTexture(), transparent: true, opacity: 0.92 }),
+      rubber: paint(0x3a3a40),
       aero: paint(0x6a6678),
-      ledW: real
-        ? new (THREE().MeshStandardMaterial)({ color: 0xf4f7ff, emissive: 0xf4f7ff, emissiveIntensity: 3.2, roughness: 0.25, metalness: 0.1 })
-        : new (THREE().MeshToonMaterial)({ color: 0xffffff, emissive: 0xf4f7ff, emissiveIntensity: 1.4, gradientMap: grad }),
-      ledR: real
-        ? new (THREE().MeshStandardMaterial)({ color: 0xff3030, emissive: 0xff1a1a, emissiveIntensity: 4.0, roughness: 0.3, metalness: 0.1 })
-        : new (THREE().MeshToonMaterial)({ color: 0xff3030, emissive: 0xff1a1a, emissiveIntensity: 1.8, gradientMap: grad }),
-      ledA: real
-        ? new (THREE().MeshStandardMaterial)({ color: 0xffb020, emissive: 0xff8a00, emissiveIntensity: 2.8, roughness: 0.3, metalness: 0.1 })
-        : new (THREE().MeshToonMaterial)({ color: 0xffb020, emissive: 0xff8a00, emissiveIntensity: 1.3, gradientMap: grad }),
+      ledW: new (THREE().MeshToonMaterial)({ color: 0xffffff, emissive: 0xf4f7ff, emissiveIntensity: 1.4, gradientMap: grad }),
+      ledR: new (THREE().MeshToonMaterial)({ color: 0xff3030, emissive: 0xff1a1a, emissiveIntensity: 1.8, gradientMap: grad }),
+      ledA: new (THREE().MeshToonMaterial)({ color: 0xffb020, emissive: 0xff8a00, emissiveIntensity: 1.3, gradientMap: grad }),
       gold: paint(0xffd400, { metalness: 0.7, roughness: 0.3, envMapIntensity: 1.1 }),
       frontPlate: paint(0xffffff, { map: G.makeFrontPlateTexture(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
       sticker: paint(0xffffff, { map: G.makeRearStickerTexture(), transparent: true, depthWrite: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
@@ -392,38 +354,26 @@
       mag: paint(0xff2bd6, { emissive: 0xff2bd6, emissiveIntensity: 0.8 }),
       cyan: paint(0x00f0ff, { emissive: 0x00f0ff, emissiveIntensity: 0.6 }),
       chrome: paint(0xd8dce0, { metalness: 0.95, roughness: 0.18, envMapIntensity: 1.3 }),
-      cruiserWhite: paint(0xe8eaee, { metalness: 0.55, roughness: 0.38, envMapIntensity: 1.0 }),
-      cruiserHood: paint(0x5a6a78, { metalness: 0.5, roughness: 0.42 }),
-      jamRed: paint(0xa31c1c, { metalness: 0.35, roughness: 0.45 }),
-      jamBlue: paint(0x164a8c, { metalness: 0.35, roughness: 0.45 }),
-      toastBadge: paint(0x111111, { map: G.makeToastBadgeTexture("#111") }),
-      motorsSign: paint(0xffffff, { map: G.makeMotorsSignTexture() }),
+      chevyWhite: paint(0xe8eaee, { metalness: 0.55, roughness: 0.38, envMapIntensity: 1.0 }),
+      chevyHood: paint(0x5a6a78, { metalness: 0.5, roughness: 0.42 }),
+      chevyRed: paint(0xa31c1c, { metalness: 0.35, roughness: 0.45 }),
+      chevyBlue: paint(0x164a8c, { metalness: 0.35, roughness: 0.45 }),
+      bowtie: paint(0x111111, { map: G.makeBowtieTexture("#111") }),
+      chevySign: paint(0xffffff, { map: G.makeChevySignTexture() }),
       showGlass: new (THREE().MeshStandardMaterial)({
         color: 0x88b8d8, metalness: 0.4, roughness: 0.08, transparent: true, opacity: 0.38,
         envMap: envMap || null, envMapIntensity: 1.2, side: THREE().DoubleSide,
       }),
-      asphalt: real
-        ? new (THREE().MeshStandardMaterial)({
-            color: 0xffffff, map: (G.makeRealAsphaltTexture && G.makeRealAsphaltTexture()) || asphaltMap(),
-            roughness: 0.86, metalness: 0.04, envMapIntensity: 0.2,
-          })
-        : new (THREE().MeshToonMaterial)({ color: 0xe8e8ee, map: asphaltMap(), gradientMap: grad }),
-      grass: real
-        ? new (THREE().MeshStandardMaterial)({
-            color: 0xffffff, map: G.makeRealGrassTexture && G.makeRealGrassTexture((G.track && G.track.theme) || "suburb"),
-            roughness: 0.92, metalness: 0.0, envMapIntensity: 0.15,
-          })
-        : paint(0x5fcf4a),
+      asphalt: new (THREE().MeshToonMaterial)({ color: 0xe8e8ee, map: asphaltMap(), gradientMap: grad }),
+      grass: paint(0x5fcf4a),
       curbGold: paint(0xffd400, { metalness: 0.4, roughness: 0.4 }),
       curbBlk: paint(0x141830, { roughness: 0.6 }),
       wood: paint(0xa86a3a, { roughness: 0.85, metalness: 0 }),
       leaf: paint(0x45c43c, { roughness: 0.8 }),
       concrete: paint(0xa4aac0, { roughness: 0.88 }),
       whiteWall: paint(0xe8eaee, { roughness: 0.85, metalness: 0.05 }),
-      jamBlueBand: paint(0x1a56a8, { roughness: 0.5 }),
-      lamp: real
-        ? new (THREE().MeshStandardMaterial)({ color: 0xffe8a0, emissive: 0xffc060, emissiveIntensity: 2.8, roughness: 0.4, metalness: 0 })
-        : new (THREE().MeshToonMaterial)({ color: 0xffe8a0, emissive: 0xffc060, emissiveIntensity: 2.2, gradientMap: grad }),
+      chevyBlueBand: paint(0x1a56a8, { roughness: 0.5 }),
+      lamp: new (THREE().MeshToonMaterial)({ color: 0xffe8a0, emissive: 0xffc060, emissiveIntensity: 2.2, gradientMap: grad }),
       bone: new (THREE().MeshToonMaterial)({ color: 0xffffff, emissive: 0x666666, emissiveIntensity: 0.4, gradientMap: grad }),
       jacket: new (THREE().MeshToonMaterial)({ color: 0xf0b41a, emissive: 0xa07010, emissiveIntensity: 0.22, gradientMap: grad }),
       jacketDark: paint(0xc48a10),
@@ -440,11 +390,9 @@
 
   G.setMaterialEnv = function (mats, env) {
     Object.values(mats).forEach((m) => {
-      if (m && m.isMaterial && "envMap" in m) {
-        if (m.metalness === undefined || m.metalness > 0.08 || (G.isReal && G.isReal())) {
-          m.envMap = env;
-          m.needsUpdate = true;
-        }
+      if (m && m.isMaterial && "envMap" in m && m.metalness !== undefined && m.metalness > 0.15) {
+        m.envMap = env;
+        m.needsUpdate = true;
       }
     });
   };
@@ -947,8 +895,8 @@
     return g;
   };
 
-  /* ======== Crumb Cruiser — white wedge, retro square grille, round lights, toast badge, blue-gray hood ======== */
-  G.buildCrumbCruiser = function (mats) {
+  /* ======== CyberChevy — white wedge, retro square grille, round lights, bowtie, blue-gray hood ======== */
+  G.buildCyberChevy = function (mats) {
     const g = new (THREE().Group)();
     const halfW = 5.15;
     const profile = [
@@ -962,12 +910,12 @@
       { z: -11.70, y: 0.35 },
       { z:   0.00, y: 0.35 },
     ];
-    const hull = watertightHull(profile, halfW, mats.cruiserWhite, { greenhouse: 0.08, beltY: 2.75 });
+    const hull = watertightHull(profile, halfW, mats.chevyWhite, { greenhouse: 0.08, beltY: 2.75 });
     g.add(hull);
     const faces = hull.userData.faces;
     const L = hull.userData.L, R = hull.userData.R;
     const hoodFace = faces.find((f) => f.i === 2);
-    if (hoodFace) g.add(faceDecal(hoodFace, mats.cruiserHood, 0.04, 0.006));
+    if (hoodFace) g.add(faceDecal(hoodFace, mats.chevyHood, 0.04, 0.006));
     const windFace = faces.find((f) => f.i === 3);
     if (windFace) g.add(faceDecal(windFace, mats.glass, 0.08, 0.005));
     g.add(sideWindow(L, 3, 4, mats.glass, -1));
@@ -978,7 +926,7 @@
     /* retro square grille flush on the front slab */
     g.add(box(5.2, 1.7, 0.28, mats.cladding, 0, 2.0, 11.52));
     for (let i = 0; i < 5; i++) g.add(box(5.0, 0.12, 0.16, mats.chrome, 0, 1.35 + i * 0.32, 11.68));
-    const badge = box(1.5, 0.7, 0.06, mats.toastBadge, 0, 2.05, 11.74);
+    const badge = box(1.5, 0.7, 0.06, mats.bowtie, 0, 2.05, 11.74);
     badge.castShadow = false;
     g.add(badge);
     [-1, 1].forEach((s) => {
@@ -1016,18 +964,18 @@
       g.add(box(0.06, 2.2, 0.06, mats.cladding, s * (halfW + 0.04), 3.4, 4.0));
     });
     makeWheels(g, mats, zF, zR, halfW - 0.25, wR, 1.45);
-    const drv = makeDriver(mats, "cruiser");
+    const drv = makeDriver(mats, "chevy");
     drv.position.set(-0.9, 2.4, 2.0);
     g.add(drv);
     [-1, 1].forEach((s) => g.add(box(0.9, 0.32, 0.5, mats.cladding, s * (halfW + 0.2), 3.55, 5.1)));
-    g.userData.kind = "crumbcruiser";
+    g.userData.kind = "cyberchevy";
     return g;
   };
 
-  /* ======== Jam Hauler pickup (strawberry red or blueberry blue) ======== */
-  G.buildJamHauler = function (mats, color) {
+  /* ======== Conventional Chevy Silverado (red or blue) ======== */
+  G.buildSilverado = function (mats, color) {
     const g = new (THREE().Group)();
-    const body = color === "blue" ? mats.jamBlue : mats.jamRed;
+    const body = color === "blue" ? mats.chevyBlue : mats.chevyRed;
     /* boxy cab */
     g.add(box(8.6, 3.4, 8.4, body, 0, 3.4, 3.2));
     /* greenhouse */
@@ -1043,7 +991,7 @@
     /* grille */
     g.add(box(5.4, 1.6, 0.3, mats.cladding, 0, 2.15, 12.15));
     for (let i = 0; i < 4; i++) g.add(box(5.1, 0.14, 0.18, mats.chrome, 0, 1.55 + i * 0.38, 12.3));
-    const badge = box(1.4, 0.65, 0.08, mats.toastBadge, 0, 2.2, 12.38);
+    const badge = box(1.4, 0.65, 0.08, mats.bowtie, 0, 2.2, 12.38);
     badge.castShadow = false;
     g.add(badge);
     /* headlights */
@@ -1071,11 +1019,11 @@
       });
     });
     makeWheels(g, mats, 7.6, -6.2, 4.3, 1.85, 1.35);
-    const drv = makeDriver(mats, "hauler");
+    const drv = makeDriver(mats, "silverado");
     drv.position.set(-1.0, 3.3, 2.8);
     g.add(drv);
     [-1, 1].forEach((s) => g.add(box(0.9, 0.4, 0.6, mats.cladding, s * 4.7, 4.4, 5.6)));
-    g.userData.kind = color === "blue" ? "jamhaulerB" : "jamhaulerR";
+    g.userData.kind = color === "blue" ? "silveradoB" : "silveradoR";
     return g;
   };
 
@@ -1083,9 +1031,9 @@
     if (id === "fat") return G.buildFatCoty(mats);
     if (id === "trig") return G.buildTriggered(mats);
     if (id === "blankey") return G.buildBlankey(mats);
-    if (id === "crumbcruiser") return G.buildCrumbCruiser(mats);
-    if (id === "jamhaulerR") return G.buildJamHauler(mats, "red");
-    if (id === "jamhaulerB") return G.buildJamHauler(mats, "blue");
+    if (id === "cyberchevy") return G.buildCyberChevy(mats);
+    if (id === "silveradoR") return G.buildSilverado(mats, "red");
+    if (id === "silveradoB") return G.buildSilverado(mats, "blue");
     return G.buildCyberToaster(mats);
   };
 
@@ -1099,30 +1047,23 @@
     /* Negative steer / driftDir is a screen-left turn; +local Z roll leans left. */
     const leanSrc = k.drifting ? k.driftDir : (k.steer || 0);
     mesh.rotation.z = G.clamp(-leanSrc * (k.drifting ? 0.32 : 0.18), -0.38, 0.38);
-    /* World-space contact blobs stay flat and shrink with height.
-       This parented disc pitches with the truck and smears a dark
-       half-moon on the road during jumps, so keep it off in-race. */
     if (mesh.userData.groundShadow) {
-      mesh.userData.groundShadow.visible = false;
+      mesh.userData.groundShadow.position.y = 0.05 - (k.alt || 0);
+      mesh.userData.groundShadow.rotation.z = -mesh.rotation.z;
     }
   };
 
   /* ---- buildings / props ---- */
   G.buildStore = function (kind, mats) {
     const g = new (THREE().Group)();
-    const real = G.isReal && G.isReal();
-    const pal = (real ? {
-      vhs: { wall: 0xcbb59a, trim: 0x6a4a3a, awning: 0x4a6e6c, name: ["VHS HUT"] },
-      utility: { wall: 0xb8c4c8, trim: 0x8a7a50, awning: 0xa86a3a, name: ["TOAST", "UTILITY"] },
-      nook: { wall: 0xe4d2b0, trim: 0x8a5a3a, awning: 0xd8c48a, name: ["BUTTER", "NOOK"] },
-    } : {
+    const pal = {
       vhs: { wall: 0xb88cf0, trim: 0xff4fc8, awning: 0x2ee6ff, name: ["VHS HUT"] },
       utility: { wall: 0x7cc8ff, trim: 0xffd400, awning: 0xff8a2a, name: ["TOAST", "UTILITY"] },
       nook: { wall: 0xffc878, trim: 0xff7a3a, awning: 0xfff07a, name: ["BUTTER", "NOOK"] },
-    })[kind] || { wall: 0x222, trim: 0xffd400, awning: 0xffd400, name: ["SHOP"] };
+    }[kind] || { wall: 0x222, trim: 0xffd400, awning: 0xffd400, name: ["SHOP"] };
     const wall = new (THREE().MeshStandardMaterial)({ color: pal.wall, roughness: 0.85 });
     const trim = new (THREE().MeshStandardMaterial)({ color: pal.trim, roughness: 0.4, metalness: 0.3 });
-    const awn = new (THREE().MeshStandardMaterial)({ color: pal.awning, roughness: 0.5, emissive: pal.awning, emissiveIntensity: (G.isReal && G.isReal()) ? 0.04 : 0.25 });
+    const awn = new (THREE().MeshStandardMaterial)({ color: pal.awning, roughness: 0.5, emissive: pal.awning, emissiveIntensity: 0.25 });
     /* chunky cartoon shop: rounded corner posts, puffy cornice, striped barrel awning */
     g.add(box(20, 12, 16, wall, 0, 6, 0));
     g.add(box(22, 12, 14, wall, 0, 6, 0));
@@ -1138,7 +1079,7 @@
       stripe.scale.set(1, 1, 0.75);
       g.add(stripe);
     }
-    const win = new (THREE().MeshStandardMaterial)({ color: 0x8aa8b8, emissive: 0x4a90c0, emissiveIntensity: (G.isReal && G.isReal()) ? 0.06 : 0.35, roughness: 0.12, metalness: 0.1, envMapIntensity: 0.8 });
+    const win = new (THREE().MeshStandardMaterial)({ color: 0xbfeaff, emissive: 0x4a90c0, emissiveIntensity: 0.35, roughness: 0.3 });
     const frame = new (THREE().MeshStandardMaterial)({ color: 0x2a2e5a, roughness: 0.6 });
     [-5.5, 5.5].forEach((x) => {
       g.add(box(6.2, 3.6, 0.25, win, x, 4.6, 8.15));
@@ -1148,7 +1089,7 @@
     g.add(box(3.4, 4.6, 0.3, frame, 0, 2.3, 8.2));
     g.add(cyl(1.7, 1.7, 0.3, 16, frame, 0, 4.6, 8.2, Math.PI / 2, 0, 0));
     const signTex = G.makeSignTexture(pal.name, { w: 1024, h: 384, scale: 9, rgb: true, bg: "#2a2e5a", color: "#ffe14a" });
-    const signMat = new (THREE().MeshStandardMaterial)({ map: signTex, emissive: 0xffffff, emissiveMap: signTex, emissiveIntensity: (G.isReal && G.isReal()) ? 0.12 : 0.45, roughness: 0.5 });
+    const signMat = new (THREE().MeshStandardMaterial)({ map: signTex, emissive: 0xffffff, emissiveMap: signTex, emissiveIntensity: 0.45, roughness: 0.5 });
     const sign = box(16, 5.5, 0.4, signMat, 0, 15.6, 0.2);
     sign.castShadow = false;
     g.add(sign);
@@ -1170,10 +1111,10 @@
     g.add(box(2.6, wallH, 2.0, stucco, -hallW / 2, wallH / 2, hallD / 2));
     g.add(box(2.6, wallH, 2.0, stucco,  hallW / 2, wallH / 2, hallD / 2));
     /* blue fascia band */
-    g.add(box(hallW + 5, 1.4, 2.2, mats.jamBlueBand, 0, wallH - 0.1, hallD / 2 + 0.4));
-    g.add(box(hallW + 5, 1.4, 2.2, mats.jamBlueBand, 0, wallH - 0.1, -hallD / 2 - 0.4));
+    g.add(box(hallW + 5, 1.4, 2.2, mats.chevyBlueBand, 0, wallH - 0.1, hallD / 2 + 0.4));
+    g.add(box(hallW + 5, 1.4, 2.2, mats.chevyBlueBand, 0, wallH - 0.1, -hallD / 2 - 0.4));
     /* Lit MONDAY MOTORS sign */
-    const sign = box(30, 5.6, 0.55, mats.motorsSign, 0, wallH + 3.5, hallD / 2 + 0.5);
+    const sign = box(30, 5.6, 0.55, mats.chevySign, 0, wallH + 3.5, hallD / 2 + 0.5);
     sign.castShadow = false;
     if (sign.material) { sign.material.emissive = new (THREE().Color)(0xffffff); sign.material.emissiveMap = sign.material.map; sign.material.emissiveIntensity = 0.85; }
     g.add(sign);
@@ -1198,15 +1139,15 @@
     g.add(box(hallW - 2, 0.4, 0.4, mull, 0, 3.2, -hallD / 2 - 0.35));
     /* showroom cars inside */
     try {
-      const a = G.buildJamHauler(mats, "red");
+      const a = G.buildSilverado(mats, "red");
       a.scale.setScalar(0.72); a.position.set(-8, 0, 2); a.rotation.y = 0.4; g.add(a);
-      const b = G.buildJamHauler(mats, "blue");
+      const b = G.buildSilverado(mats, "blue");
       b.scale.setScalar(0.72); b.position.set(8, 0, -2); b.rotation.y = -0.35; g.add(b);
     } catch (err) {}
     /* flags */
     [-1, 1].forEach((s) => {
       g.add(cyl(0.18, 0.22, 18, 6, mats.steelDark, s * (hallW / 2 + 3), 9, hallD / 2 + 2));
-      const flag = box(0.12, 2.6, 4.2, mats.jamBlueBand, s * (hallW / 2 + 3), 16.2, hallD / 2 + 4.1);
+      const flag = box(0.12, 2.6, 4.2, mats.chevyBlueBand, s * (hallW / 2 + 3), 16.2, hallD / 2 + 4.1);
       flag.castShadow = false;
       g.add(flag);
     });

@@ -12,213 +12,18 @@
   }
 
   /* ---------- 6-spoke turbine aero wheel, knobby AT tire ---------- */
-  /* TKS overhaul: realistic Cybertruck wheel, matching Coty's photos. Thick
-     black all-terrain tire (35-in class) with chunky shoulder knobs, a bulged
-     sidewall, and a dark satin six-facet aero cover sized like the 20-in wheel
-     (about 0.6 of the tire radius), not a bright silver turbine disc. */
-  /* Tread + sidewall textures just for the hero wheels (cached). */
-  function wheelRubberTex() {
-    if (G._heroRubberTexV2) return G._heroRubberTexV2;
-    const T = THREE();
-    function cv(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return { c, x: c.getContext("2d") }; }
-    function noise(x, w, h, a) {
-      const id = x.getImageData(0, 0, w, h), d = id.data;
-      for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - 0.5) * a; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
-      x.putImageData(id, 0, 0);
-    }
-    /* Near-black rubber (warm charcoal, not mid-grey): mid-grey albedo was
-       picking up the blue sky env and reading navy, especially in shadow. */
-    const A = cv(512, 256), B = cv(512, 256);
-    A.x.fillStyle = "#070706"; A.x.fillRect(0, 0, 512, 256);
-    B.x.fillStyle = "#000"; B.x.fillRect(0, 0, 512, 256);
-    for (let row = 0; row < 8; row++) {
-      for (let col = 0; col < 8; col++) {
-        const ox = (row % 2) * 32, x0 = col * 64 + ox + 4, y0 = row * 32 + 4;
-        A.x.fillStyle = "#1a1918"; A.x.fillRect(x0, y0, 54, 24);
-        A.x.fillStyle = "#242220"; A.x.fillRect(x0, y0, 54, 4);
-        B.x.fillStyle = "#fff"; B.x.fillRect(x0, y0, 54, 24);
-        B.x.fillStyle = "#000"; B.x.fillRect(x0 + 24, y0 + 10, 6, 4);
-        A.x.fillStyle = "#070706"; A.x.fillRect(x0 + 24, y0 + 10, 6, 4);
-      }
-    }
-    noise(A.x, 512, 256, 8);
-    /* sidewall: near-black rubber, slightly raised warm-grey lettering */
-    const S = cv(512, 128);
-    S.x.fillStyle = "#121110"; S.x.fillRect(0, 0, 512, 128);
-    S.x.fillStyle = "#0a0a0a"; S.x.fillRect(0, 10, 512, 10); S.x.fillRect(0, 106, 512, 10);
-    S.x.fillStyle = "#2a2826"; S.x.font = "bold 30px sans-serif"; S.x.textAlign = "center"; S.x.textBaseline = "middle";
-    for (let i = 0; i < 4; i++) S.x.fillText("TOASTER  AT", 64 + i * 128, 64);
-    noise(S.x, 512, 128, 6);
-    function mk(c, srgb, rx, ry) {
-      const t = new T.CanvasTexture(c);
-      if (srgb) t.colorSpace = T.SRGBColorSpace;
-      t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rx, ry);
-      t.anisotropy = 8;
-      return t;
-    }
-    G._heroRubberTexV2 = { tread: mk(A.c, true, 2, 1), treadBump: mk(B.c, false, 2, 1), side: mk(S.c, true, 1, 1) };
-    return G._heroRubberTexV2;
-  }
-
-  /* Night / neon: the sky env is near-black blue, so brushed stainless mirrored it
-     and read blue-grey. At night the hero truck's steel reflects a neutral
-     "street-light studio" instead: warm-grey dome, soft white light boxes
-     overhead and at the sides, light concrete below. Day keeps the sky env. */
-  G.makeHeroSteelEnv = function (renderer) {
-    if (G._heroSteelEnv) return G._heroSteelEnv;
-    const T = THREE();
-    const pmrem = new T.PMREMGenerator(renderer);
-    const sc = new T.Scene();
-    sc.add(new T.Mesh(new T.SphereGeometry(40, 32, 16), new T.MeshBasicMaterial({ color: 0x55534f, side: T.BackSide })));
-    const ground = new T.Mesh(new T.CircleGeometry(40, 24), new T.MeshBasicMaterial({ color: 0x77736c }));
-    ground.rotation.x = -Math.PI / 2; ground.position.y = -6; sc.add(ground);
-    function box(w, h, x, y, z, col) {
-      const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: col, side: T.DoubleSide }));
-      m.position.set(x, y, z); m.lookAt(0, 0, 0); sc.add(m);
-    }
-    box(30, 10, 0, 22, 0, 0xffffff);
-    box(24, 6, 0, 14, 20, 0xf4f0e8);
-    box(24, 6, 0, 14, -20, 0xf4f0e8);
-    box(6, 18, 26, 6, 0, 0xe8e4dc);
-    box(6, 18, -26, 6, 0, 0xe8e4dc);
-    const env = pmrem.fromScene(sc, 0.03).texture;
-    pmrem.dispose();
-    G._heroSteelEnv = env;
-    return env;
-  };
-  G.applyHeroSteelEnv = function (list) {
-    const mats = list || G._heroSteel || [];
-    if (!mats.length) return;
-    const night = G.timeOfDay === "night" && G.renderer && G.isReal && G.isReal();
-    const env = night ? G.makeHeroSteelEnv(G.renderer) : (G.envMap || null);
-    mats.forEach(function (m) {
-      if (m.envMap !== env) { m.envMap = env; m.needsUpdate = true; }
-      m.envMapIntensity = (m.userData.baseEI || 1.05) * (night ? 1.15 : 1);
-    });
-  };
-
-  function realCyberWheel(radius, width) {
-    const T = THREE();
-    const g = new T.Group();
-    const tex = wheelRubberTex();
-    /* Near-black, almost-matte rubber. A mid-grey / 0.74-rough / 0.22-env
-       tire mirrored the blue sky (scene.environment) and read navy in the
-       showroom, especially on the shadowed rear sidewall. envMapIntensity 0
-       so IBL cannot tint it; bump map still shades the tread blocks. */
-    const rubber = new T.MeshStandardMaterial({
-      color: 0xfff3e8, map: tex.tread, bumpMap: tex.treadBump, bumpScale: 2.8,
-      roughness: 0.97, metalness: 0.0, envMapIntensity: 0,
-    });
-    const discRubber = new T.MeshStandardMaterial({ color: 0x121110, roughness: 0.97, metalness: 0.0, envMapIntensity: 0 });
-    const sideRubber = new T.MeshStandardMaterial({
-      color: 0xfff3e8, map: tex.side, bumpMap: tex.side, bumpScale: 1.1,
-      roughness: 0.97, metalness: 0.0, envMapIntensity: 0,
-    });
-    const coverMat = new T.MeshStandardMaterial({
-      color: 0x3c3c3e, roughness: 0.42, metalness: 0.5, envMap: G.envMap || null, envMapIntensity: 0.6,
-    });
-    const facetMat = new T.MeshStandardMaterial({
-      color: 0x565656, roughness: 0.36, metalness: 0.55, envMap: G.envMap || null, envMapIntensity: 0.7,
-      flatShading: true,
-    });
-    const hubMat = new T.MeshStandardMaterial({ color: 0x141416, roughness: 0.5, metalness: 0.4 });
-    const ox = width * 0.5;
-    /* tread band (open cylinder) + two flat sidewall discs */
-    const tread = new T.Mesh(new T.CylinderGeometry(radius, radius, width * 0.94, 56, 1, true), rubber);
-    tread.rotation.z = Math.PI / 2;
-    tread.castShadow = true;
-    g.add(tread);
-    [1, -1].forEach(function (s) {
-      const disc = new T.Mesh(new T.CylinderGeometry(radius * 0.985, radius * 0.985, 0.04, 56), discRubber);
-      disc.rotation.z = Math.PI / 2;
-      disc.position.x = s * width * 0.47;
-      g.add(disc);
-      /* bulged sidewall: a fat torus reads as the AT tire's rounded shoulder */
-      const bulge = new T.Mesh(new T.TorusGeometry(radius * 0.8, radius * 0.11, 10, 48), sideRubber);
-      bulge.rotation.y = Math.PI / 2;
-      bulge.scale.set(1, 1, 0.55);
-      bulge.position.x = s * width * 0.46;
-      bulge.castShadow = true;
-      g.add(bulge);
-    });
-    /* chunky shoulder knobs, one instanced draw per wheel */
-    const nK = 30;
-    const knobGeo = new T.BoxGeometry(width * 0.26, radius * 0.07, radius * 0.16);
-    const knobs = new T.InstancedMesh(knobGeo, rubber, nK * 2);
-    const d = new T.Object3D();
-    let ki = 0;
-    for (let i = 0; i < nK; i++) {
-      const a = (i / nK) * Math.PI * 2;
-      [1, -1].forEach(function (s) {
-        const off = (i % 2 ? 0.0 : 0.06) * width;
-        d.position.set(s * (width * 0.36 - off), Math.cos(a) * (radius + radius * 0.025), Math.sin(a) * (radius + radius * 0.025));
-        d.rotation.set(a, 0, 0);
-        d.updateMatrix();
-        knobs.setMatrixAt(ki++, d.matrix);
-      });
-    }
-    knobs.castShadow = true;
-    g.add(knobs);
-    /* aero cover: six-facet dish, slightly domed, with a recessed hub */
-    const coverR = radius * 0.6;
-    const dish = new T.Mesh(new T.CylinderGeometry(coverR, coverR * 0.9, width * 0.1, 6, 1), coverMat);
-    dish.rotation.z = Math.PI / 2;
-    dish.rotation.x = Math.PI / 6;
-    dish.position.x = ox + width * 0.02;
-    dish.castShadow = true;
-    g.add(dish);
-    const facets = new T.Mesh(new T.CylinderGeometry(coverR * 0.86, coverR * 0.36, width * 0.07, 6, 1), facetMat);
-    facets.rotation.z = Math.PI / 2;
-    facets.position.x = ox + width * 0.1;
-    g.add(facets);
-    const hub = new T.Mesh(new T.CylinderGeometry(coverR * 0.26, coverR * 0.22, width * 0.08, 18), hubMat);
-    hub.rotation.z = Math.PI / 2;
-    hub.position.x = ox + width * 0.13;
-    g.add(hub);
-    /* rim lip peeking past the cover edge */
-    const lip = new T.Mesh(new T.TorusGeometry(coverR * 1.02, radius * 0.03, 6, 40), hubMat);
-    lip.rotation.y = Math.PI / 2;
-    lip.position.x = ox - width * 0.01;
-    g.add(lip);
-    g.traverse(function (o) { if (o.isMesh) o.userData.noOutline = true; });
-    g.userData.realCyberWheel = true;
-    return g;
-  }
-  G.buildRealCyberWheel = realCyberWheel;
-
   function atWheel(mats, radius, width) {
     const T = THREE();
-    const real = G.isReal && G.isReal();
-    if (real) return realCyberWheel(radius, width);
     const g = new T.Group();
-    const rubber = real
-      ? new T.MeshStandardMaterial({ color: 0x1a1a1c, roughness: 0.94, metalness: 0.02 })
-      : new T.MeshBasicMaterial({ color: 0x26262c, toneMapped: false });
-    const rubberSide = real
-      ? new T.MeshStandardMaterial({ color: 0x2a2a30, roughness: 0.88, metalness: 0.04 })
-      : new T.MeshBasicMaterial({ color: 0x3a3a42, toneMapped: false });
-    const knobMat = real
-      ? new T.MeshStandardMaterial({ color: 0x16161a, roughness: 0.96, metalness: 0.02 })
-      : new T.MeshBasicMaterial({ color: 0x2e2e34, toneMapped: false });
-    if (real && G.makeTireTreadTexture) {
-      rubber.map = G.makeTireTreadTexture();
-      rubber.map.wrapS = rubber.map.wrapT = T.RepeatWrapping;
-      rubber.map.repeat.set(8, 3);
-      rubber.color.set(0xffffff);
-      rubber.roughness = 0.92;
-    }
-    if (real && G.makeSidewallTexture) {
-      rubberSide.map = G.makeSidewallTexture();
-      rubberSide.map.wrapS = T.RepeatWrapping;
-      rubberSide.color.set(0xffffff);
-    }
-    const segs = real ? 48 : 28;
-    const tire = cyl(radius, radius, width * 0.92, segs, rubber, 0, 0, 0, 0, 0, Math.PI / 2);
+    const rubber = new T.MeshBasicMaterial({ color: 0x26262c, toneMapped: false });
+    const rubberSide = new T.MeshBasicMaterial({ color: 0x3a3a42, toneMapped: false });
+    const knobMat = new T.MeshBasicMaterial({ color: 0x2e2e34, toneMapped: false });
+    const tire = cyl(radius, radius, width * 0.92, 28, rubber, 0, 0, 0, 0, 0, Math.PI / 2);
     g.add(tire);
-    const sidewall = cyl(radius * 0.84, radius * 0.84, width * 0.68, real ? 40 : 24, rubberSide, 0, 0, 0, 0, 0, Math.PI / 2);
+    const sidewall = cyl(radius * 0.84, radius * 0.84, width * 0.68, 24, rubberSide, 0, 0, 0, 0, 0, Math.PI / 2);
     sidewall.userData.noOutline = true;
     g.add(sidewall);
-    const nKnob = real ? 0 : 18;
+    const nKnob = 18;
     for (let i = 0; i < nKnob; i++) {
       const a = (i / nKnob) * Math.PI * 2;
       const knob = box(width * 0.86, 0.42, 0.58, knobMat,
@@ -233,25 +38,17 @@
        (end caps were covering the blades and reading as a white disc),
        6 swept grey turbine blades, dark hub. All on the +X outer face. */
     /* Dark-grey aero cover with lighter spokes, like the style2 poster. */
-    const lipMat = real
-      ? new T.MeshStandardMaterial({ color: 0xc8c8cc, metalness: 0.85, roughness: 0.28, envMap: G.envMap || null })
-      : new T.MeshBasicMaterial({ color: 0xa8a8b0, toneMapped: false });
-    const bladeMat = real
-      ? new T.MeshStandardMaterial({ color: 0xd0d0d4, metalness: 0.8, roughness: 0.32, envMap: G.envMap || null })
-      : new T.MeshBasicMaterial({ color: 0xb4b4bc, toneMapped: false });
-    const wellMat = real
-      ? new T.MeshStandardMaterial({ color: 0x1c1c20, metalness: 0.4, roughness: 0.6 })
-      : new T.MeshBasicMaterial({ color: 0x2a2a32, toneMapped: false });
-    const capMat = real
-      ? new T.MeshStandardMaterial({ color: 0x141418, metalness: 0.5, roughness: 0.5 })
-      : new T.MeshBasicMaterial({ color: 0x1a1a20, toneMapped: false });
+    const lipMat = new T.MeshBasicMaterial({ color: 0xa8a8b0, toneMapped: false });
+    const bladeMat = new T.MeshBasicMaterial({ color: 0xb4b4bc, toneMapped: false });
+    const wellMat = new T.MeshBasicMaterial({ color: 0x2a2a32, toneMapped: false });
+    const capMat = new T.MeshBasicMaterial({ color: 0x1a1a20, toneMapped: false });
     const ox = width * 0.52;
 
     const well = cyl(radius * 0.78, radius * 0.78, 0.12, 24, wellMat, ox - 0.08, 0, 0, 0, 0, Math.PI / 2);
     well.userData.noOutline = true;
     g.add(well);
 
-    const lipGeo = new T.CylinderGeometry(radius * 0.88, radius * 0.78, 0.18, real ? 48 : 28, 1, true);
+    const lipGeo = new T.CylinderGeometry(radius * 0.88, radius * 0.78, 0.18, 28, 1, true);
     const lip = new T.Mesh(lipGeo, lipMat);
     lip.rotation.z = Math.PI / 2;
     lip.position.set(ox + 0.02, 0, 0);
@@ -259,7 +56,7 @@
     lip.userData.inkWidth = 0.05;
     g.add(lip);
     /* Thin front ring so the lip has a face, without a filled disc. */
-    const ringGeo = new T.RingGeometry(radius * 0.78, radius * 0.88, real ? 48 : 28);
+    const ringGeo = new T.RingGeometry(radius * 0.78, radius * 0.88, 28);
     const ring = new T.Mesh(ringGeo, lipMat);
     ring.rotation.y = Math.PI / 2;
     ring.position.set(ox + 0.11, 0, 0);
@@ -511,24 +308,6 @@
         verts = verts.slice().reverse();
       }
     }
-    /* Small chamfer on real-mode panels so edges aren't razor-sharp. */
-    if (G.isReal && G.isReal() && !opt.noBevel && verts.length >= 3) {
-      const amt = opt.bevel != null ? opt.bevel : 0.07;
-      let cx = 0, cy = 0, cz = 0;
-      for (let i = 0; i < verts.length; i++) { cx += verts[i][0]; cy += verts[i][1]; cz += verts[i][2]; }
-      cx /= verts.length; cy /= verts.length; cz /= verts.length;
-      const inner = verts.map(function (p) {
-        const dx = p[0] - cx, dy = p[1] - cy, dz = p[2] - cz;
-        const L = Math.hypot(dx, dy, dz) || 1;
-        const k = Math.max(0, 1 - amt / L);
-        return [cx + dx * k - nx * amt * 0.35, cy + dy * k - ny * amt * 0.35, cz + dz * k - nz * amt * 0.35];
-      });
-      /* Keep chamfer strips as extra chunks later; shrink this face. */
-      const outer = verts;
-      verts = inner;
-      this._bevels = this._bevels || [];
-      this._bevels.push({ mat: mat, outer: outer, inner: inner, nx: nx, ny: ny, nz: nz, opt: opt });
-    }
     const uvScale = opt.uvScale || 0.12;
     function uv(p) {
       if (opt.uv) return opt.uv;
@@ -591,28 +370,6 @@
   Bag.prototype.build = function () {
     const T = THREE();
     const g = new T.Group();
-    if (this._bevels) {
-      const self = this;
-      this._bevels.forEach(function (bv) {
-        const pos = [], nrm = [], uvs = [];
-        for (let i = 0; i < bv.outer.length; i++) {
-          const j = (i + 1) % bv.outer.length;
-          const a = bv.outer[i], b = bv.outer[j], c = bv.inner[j], d = bv.inner[i];
-          const e1x = b[0] - a[0], e1y = b[1] - a[1], e1z = b[2] - a[2];
-          const e2x = d[0] - a[0], e2y = d[1] - a[1], e2z = d[2] - a[2];
-          let bx = e1y * e2z - e1z * e2y, by = e1z * e2x - e1x * e2z, bz = e1x * e2y - e1y * e2x;
-          const bl = Math.hypot(bx, by, bz) || 1;
-          bx /= bl; by /= bl; bz /= bl;
-          function tri(p, q, r) {
-            pos.push(p[0], p[1], p[2], q[0], q[1], q[2], r[0], r[1], r[2]);
-            nrm.push(bx, by, bz, bx, by, bz, bx, by, bz);
-            uvs.push(0, 0, 0, 0, 0, 0);
-          }
-          tri(a, b, c); tri(a, c, d);
-        }
-        self.chunks.push({ mat: bv.mat, pos: pos, nrm: nrm, uvs: uvs, cols: [], ink: bv.opt && bv.opt.ink, noOutline: true });
-      });
-    }
     /* Merge chunks that share a material. */
     const by = [];
     this.chunks.forEach(function (ch) {
@@ -799,7 +556,7 @@
     function steelTex(kind) {
       const w = 1024, h = kind === "gate" ? 512 : 1024;
       const { c, ctx } = G.makeCanvas(w, h);
-      if (G.isCel && G.isCel()) {
+      if (G.celRamp) {
         /* Cel stainless: flat cool grey + ONE crisp diagonal highlight stripe. */
         ctx.fillStyle = "#dfe3ec";
         ctx.fillRect(0, 0, w, h);
@@ -823,80 +580,34 @@
       tx.wrapS = tx.wrapT = T.ClampToEdgeWrapping;
       return tx;
     }
-    const realBody = G.isReal && G.isReal();
-    const brushMaps = (realBody && G.makeBrushSteelMaps) ? G.makeBrushSteelMaps() : null;
-    function pbrSteel(mapKind, extra) {
-      /* TKS overhaul: less mirror-like, brighter brushed stainless so the
-         body stays light silver from the chase camera instead of reflecting
-         the dark ground and reading charcoal grey. */
-      const mat = new T.MeshPhysicalMaterial(Object.assign({
-        color: 0xeeece6, metalness: 0.62, roughness: 0.3,
-        envMap: G.envMap || null, envMapIntensity: 1.05,
-        clearcoat: 0.22, clearcoatRoughness: 0.3,
-        map: null,
-        roughnessMap: null,
-        side: T.DoubleSide,
-      }, extra || {}));
-      mat.userData.baseEI = mat.envMapIntensity;
-      (G._heroSteel = G._heroSteel || []).push(mat);
-      if (G._heroSteel.length > 64) G._heroSteel.splice(0, G._heroSteel.length - 64);
-      if (G.applyHeroSteelEnv) G.applyHeroSteelEnv([mat]);
-      return mat;
-    }
-    const steelMat = realBody ? pbrSteel("lit") : new T.MeshBasicMaterial({
+    const steelMat = new T.MeshBasicMaterial({
       color: 0xffffff, vertexColors: true, toneMapped: false, side: T.DoubleSide,
     });
-    const steelSideLit = realBody ? pbrSteel("lit") : new T.MeshBasicMaterial({
+    const steelSideLit = new T.MeshBasicMaterial({
       color: 0xffffff, map: steelTex("lit"), vertexColors: true, toneMapped: false, side: T.DoubleSide,
     });
-    const steelSideShade = realBody ? pbrSteel("shade", { roughness: 0.34, envMapIntensity: 1.15, color: 0xf2f0ea }) : new T.MeshBasicMaterial({
+    const steelSideShade = new T.MeshBasicMaterial({
       color: 0xffffff, map: steelTex("shade"), vertexColors: true, toneMapped: false, side: T.DoubleSide,
     });
-    const gateBrush = realBody ? pbrSteel("gate", { roughness: 0.28 }) : new T.MeshBasicMaterial({
+    const gateBrush = new T.MeshBasicMaterial({
       color: 0xffffff, map: steelTex("gate"), toneMapped: false,
     });
     [steelMat, steelSideLit, steelSideShade, gateBrush].forEach(function (m) {
-      m.userData.celSteel = !realBody;
-      if (!realBody) m.color.set(0xcfd4de);
+      m.userData.celSteel = true;
+      m.color.set(0xcfd4de);
     });
     const sideMaps = { lit: steelSideLit, shade: steelSideShade };
-    const clad = realBody
-      ? new T.MeshStandardMaterial({ color: 0x3a3e44, roughness: 0.55, metalness: 0.4, envMap: G.envMap || null })
-      : new T.MeshBasicMaterial({ color: 0x4e5258, toneMapped: false });
-    const cladDk = realBody
-      ? new T.MeshStandardMaterial({ color: 0x2a2d32, roughness: 0.6, metalness: 0.35 })
-      : new T.MeshBasicMaterial({ color: 0x3a3d42, toneMapped: false });
-    const cladLt = realBody
-      ? new T.MeshStandardMaterial({ color: 0x4a4e54, roughness: 0.5, metalness: 0.4 })
-      : new T.MeshBasicMaterial({ color: 0x5c6066, toneMapped: false });
-    const inkBlk = realBody
-      ? new T.MeshStandardMaterial({ color: 0x0c0c10, roughness: 0.7, metalness: 0.2 })
-      : new T.MeshBasicMaterial({ color: 0x0c0c10, toneMapped: false });
-    const glassMat = realBody
-      ? new T.MeshPhysicalMaterial({
-          color: 0x7a90a8, metalness: 0.05, roughness: 0.06, transparent: true, opacity: 0.38,
-          envMap: G.envMap || null, envMapIntensity: 1.4, clearcoat: 1, clearcoatRoughness: 0.05,
-          ior: 1.45, side: T.DoubleSide,
-        })
-      : new T.MeshBasicMaterial({
+    const clad = new T.MeshBasicMaterial({ color: 0x4e5258, toneMapped: false });
+    const cladDk = new T.MeshBasicMaterial({ color: 0x3a3d42, toneMapped: false });
+    const cladLt = new T.MeshBasicMaterial({ color: 0x5c6066, toneMapped: false });
+    const inkBlk = new T.MeshBasicMaterial({ color: 0x0c0c10, toneMapped: false });
+    const glassMat = new T.MeshBasicMaterial({
       color: 0x6474a0, toneMapped: false, side: T.DoubleSide,
     });
-    const ledW = realBody
-      ? new T.MeshStandardMaterial({ color: 0xf6f8ff, emissive: 0xf4f7ff, emissiveIntensity: 3.6, roughness: 0.22, metalness: 0.1 })
-      : new T.MeshBasicMaterial({ color: 0xf6f8ff, toneMapped: false });
-    const ledR = realBody
-      ? new T.MeshStandardMaterial({ color: 0xff1a1a, emissive: 0xff1a1a, emissiveIntensity: 4.2, roughness: 0.25, metalness: 0.1 })
-      : new T.MeshBasicMaterial({ color: 0xff1a1a, toneMapped: false });
-    const railMat = realBody
-      ? new T.MeshStandardMaterial({ color: 0x3a3e4e, roughness: 0.45, metalness: 0.55, envMap: G.envMap || null })
-      : new T.MeshBasicMaterial({ color: 0x4e5268, toneMapped: false });
-    const tonneauMat = realBody
-      ? new T.MeshStandardMaterial({
-          color: 0xffffff,
-          map: G.makeTonneauTexture ? G.makeTonneauTexture() : null,
-          roughness: 0.78, metalness: 0.08,
-        })
-      : new T.MeshBasicMaterial({
+    const ledW = new T.MeshBasicMaterial({ color: 0xf6f8ff, toneMapped: false });
+    const ledR = new T.MeshBasicMaterial({ color: 0xff1a1a, toneMapped: false });
+    const railMat = new T.MeshBasicMaterial({ color: 0x4e5268, toneMapped: false });
+    const tonneauMat = new T.MeshBasicMaterial({
       color: 0xffffff,
       map: G.makeTonneauTexture ? G.makeTonneauTexture() : null,
       toneMapped: false,
@@ -909,7 +620,7 @@
 
     const bag = new Bag();
     const optS = {
-      cel: !realBody, uvScale: 0.10, ink: 0.22, sideMaps: realBody ? null : sideMaps,
+      cel: true, uvScale: 0.10, ink: 0.22, sideMaps: sideMaps,
       uvFit: "side", uvBounds: { z0: zR, z1: zF, y0: yRocker, y1: yApex },
     };
     const optC = { ink: 0.10 };
@@ -1254,9 +965,7 @@
 
     /* ---- front light bar: the FACE of the truck. Thick, bright, full-width,
        sitting right at the stainless nose edge, with a soft bloom halo. ---- */
-    const ledFrontMat = realBody
-      ? new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf4f8ff, emissiveIntensity: 4.0, roughness: 0.2, metalness: 0.05 })
-      : new T.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+    const ledFrontMat = new T.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
     const ledH = m(0.12), ledY = yHood - ledH * 0.45, ledZ = zF + m(0.035);
     const ledFront = box(wNose * 2 + m(0.14), ledH, m(0.07), ledFrontMat, 0, ledY, ledZ);
     ledFront.castShadow = false;

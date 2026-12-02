@@ -37,7 +37,7 @@
        dotNL < 0      -> shadow (0)
        0 .. 0.5       -> mid    (0.5)
        > 0.5          -> lit    (1) */
-    const vals = [18, 18, 72, 72, 168, 168, 255, 255];
+    const vals = [0, 0, 0, 0, 140, 140, 255, 255];
     const c = document.createElement("canvas");
     c.width = vals.length; c.height = 1;
     const ctx = c.getContext("2d");
@@ -167,7 +167,6 @@
   }
 
   G.celify = function (root) {
-    if (G.isReal && G.isReal()) return 0;
     if (!root) return 0;
     let n = 0;
     root.traverse(function (m) {
@@ -189,7 +188,6 @@
 
   /* Outline hulls -> one consistent navy */
   G.celInkHulls = function (root) {
-    if (G.isReal && G.isReal()) return;
     if (!root) return;
     const col = new (THREE().Color)(INK);
     root.traverse(function (m) {
@@ -206,7 +204,6 @@
 
   let _tick = 0;
   G.celPass = function (scene, force) {
-    if (G.isReal && G.isReal()) return;
     if (!scene) return;
     _tick += 1;
     if (!force && (_tick % 15) !== 1) return;
@@ -218,13 +215,9 @@
   /* v=0 zenith, 0.5 horizon. Same band count in both so we interpolate band
      COLORS and edges; every band stays a flat fill (crisp cel steps). */
   const SKY_BANDS = {
-    day:    [[0.00, "#2486e8"], [0.14, "#2f9af8"], [0.25, "#4ab0ff"], [0.34, "#74c8ff"], [0.41, "#a8e2ff"], [0.46, "#def4ff"], [0.49, "#fff4c0"], [0.56, "#96e06a"]],
+    day:    [[0.00, "#2f8fe8"], [0.15, "#3a9cf2"], [0.26, "#52b0fa"], [0.35, "#78c6ff"], [0.42, "#a6dcff"], [0.465, "#d4f0ff"], [0.49, "#fff2b8"], [0.56, "#9fd87a"]],
     golden: [[0.00, "#3f7ee0"], [0.155, "#5a94ec"], [0.265, "#86aef2"], [0.355, "#c4bce8"], [0.425, "#ffc8a8"], [0.468, "#ffdc96"], [0.495, "#fff0b0"], [0.56, "#9fd87a"]],
     sunset: [[0.00, "#5a4cb8"], [0.16, "#8a5cc8"], [0.27, "#c86ab8"], [0.36, "#f27a98"], [0.425, "#ff9a78"], [0.47, "#ffc070"], [0.50, "#ffe49a"], [0.56, "#9fd87a"]],
-    /* Toaster Town: butter-toast morning, warm horizon (fixed, no sunset cycle) */
-    town: [[0.00, "#2a8ee8"], [0.14, "#44a6f6"], [0.25, "#6cbcfc"], [0.34, "#9cd4fc"], [0.41, "#cce8f4"], [0.46, "#ffeec0"], [0.49, "#ffd88a"], [0.56, "#8cc850"]],
-    /* Prize Floor: neon arcade night (mostly hidden by the ceiling) */
-    arcade: [[0.00, "#120828"], [0.14, "#1c0e3a"], [0.25, "#2a1450"], [0.34, "#3a1a68"], [0.41, "#5a2080"], [0.46, "#8a2a9a"], [0.49, "#ff3bd4"], [0.56, "#1a0c30"]],
     graveyard: [[0.00, "#8a5cd0"], [0.18, "#a670dc"], [0.30, "#c784e0"], [0.39, "#ea98d8"], [0.455, "#ffb6d8"], [0.50, "#ffd4e6"], [0.56, "#c08ab8"]],
   };
   function lerpHex(a, b, t) {
@@ -233,7 +226,7 @@
   }
   function lerpCss(a, b, t) { return "#" + lerpHex(a, b, t).getHexString(); }
   function skyBandsAt(theme, t) {
-    if (theme === "graveyard" || theme === "town" || theme === "arcade") return SKY_BANDS[theme];
+    if (theme === "graveyard") return SKY_BANDS.graveyard;
     /* day -> golden hour -> sunset (two segments so the middle never goes grey) */
     const a = t < 0.5 ? SKY_BANDS.day : SKY_BANDS.golden;
     const s = t < 0.5 ? SKY_BANDS.golden : SKY_BANDS.sunset;
@@ -264,8 +257,7 @@
   };
 
   /* Puffy outlined cloud: lit top, flat cel shade bottom, thick navy rim. */
-  const CLOUD = { day: ["#ffffff", "#c9dcff"], golden: ["#fff8ec", "#f4ccb8"], sunset: ["#fff0e0", "#f6a8b8"], graveyard: ["#fff2f8", "#e9b4dc"],
-    town: ["#fffaf0", "#f6d8a8"], arcade: ["#4a2a7a", "#2a1650"] };
+  const CLOUD = { day: ["#ffffff", "#c9dcff"], golden: ["#fff8ec", "#f4ccb8"], sunset: ["#fff0e0", "#f6a8b8"], graveyard: ["#fff2f8", "#e9b4dc"] };
   function key3(o, t, i) {
     return t < 0.5 ? lerpHex(o.day[i], o.golden[i], t * 2) : lerpHex(o.golden[i], o.sunset[i], (t - 0.5) * 2);
   }
@@ -275,9 +267,8 @@
     ctx.clearRect(0, 0, W, H);
     const gy = theme === "graveyard";
     const t = modeT();
-    const fixed = CLOUD[theme] && (gy || theme === "town" || theme === "arcade") ? CLOUD[theme] : null;
-    const fill = fixed ? fixed[0] : "#" + key3(CLOUD, t, 0).getHexString();
-    const shade = fixed ? fixed[1] : "#" + key3(CLOUD, t, 1).getHexString();
+    const fill = gy ? CLOUD.graveyard[0] : "#" + key3(CLOUD, t, 0).getHexString();
+    const shade = gy ? CLOUD.graveyard[1] : "#" + key3(CLOUD, t, 1).getHexString();
     const cx = 256, cy = 138;
     const layouts = [
       [[-110, 18, 60, 52], [-50, -14, 74, 70], [30, -34, 82, 78], [104, -2, 66, 60], [150, 26, 46, 40], [-4, 34, 150, 48]],
@@ -320,34 +311,8 @@
     return typeof a[key] === "number" && key.indexOf("I") < 0 && key !== "sunH" ? lerpHex(a[key], b[key], u) : a[key] + (b[key] - a[key]) * u;
   }
   let _skyQ = -1, _skyTheme = null;
-  /* Fixed cel lighting for the kit tracks (own palettes, not the suburb cycle). */
-  const CEL_THEME_LIGHT = {
-    town:   { amb: 0xf0e2cc, ambI: 2.1, sun: 0xfff0d0, sunI: 2.0, sunH: 118, fog: 0xffe8c4, clear: 0xffd88a },
-    arcade: { amb: 0xc0a8ff, ambI: 2.5, sun: 0xe0d0ff, sunI: 1.7, sunH: 124, fog: 0x2a1848, clear: 0x1a0c30 },
-  };
-  G.CEL_THEME_LIGHT = CEL_THEME_LIGHT;
   G.applyCelSky = function (theme, t, force) {
-    /* Realistic mode has its own lights (applyRealLights). The cel ambient is
-       a cool #c8d0f2 at intensity 2.1, which was overwriting those lights every
-       frame and turning shadowed rubber navy. */
-    if (G.isReal && G.isReal()) return;
     if (theme === "graveyard") { G._sunH = 118; return; }
-    const fixedL = CEL_THEME_LIGHT[theme];
-    if (fixedL) {
-      if (G._amb) { G._amb.color.set(fixedL.amb); G._amb.intensity = fixedL.ambI; }
-      if (G._sun) { G._sun.color.set(fixedL.sun); G._sun.intensity = fixedL.sunI; }
-      G._sunH = fixedL.sunH;
-      if (G.scene && G.scene.fog) G.scene.fog.color.set(fixedL.fog);
-      if (G.renderer) G.renderer.setClearColor(fixedL.clear, 1);
-      if (!force && theme === _skyTheme) return;
-      _skyTheme = theme; _skyQ = -1;
-      const fmap = G._skyMesh && G._skyMesh.material && G._skyMesh.material.map;
-      if (fmap && fmap.userData && fmap.userData.celSky) {
-        paintSky(fmap.userData.ctx, 64, 512, SKY_BANDS[theme]);
-        fmap.needsUpdate = true;
-      }
-      return;
-    }
     if (G._amb) { G._amb.color.copy(lk("amb", t)); G._amb.intensity = lk("ambI", t); }
     if (G._sun) { G._sun.color.copy(lk("sun", t)); G._sun.intensity = lk("sunI", t); }
     G._sunH = lk("sunH", t);
@@ -379,7 +344,6 @@
 
   /* Race progress -> sky. Full sunset by the start of the final lap (+1/4). */
   G.celSkyTick = function (field, phase) {
-    if (G.isReal && G.isReal()) return;
     const theme = G.track && G.track.theme;
     if (theme === "graveyard" || !theme) return;
     let t;
@@ -414,7 +378,7 @@
     /* Bigger, chunkier, a little lower so they read as cartoon puffs. */
     g.children.forEach(function (m, i) {
       if (m.material) m.material.userData.cloudVariant = i % 3;
-      const s = 2.45 + (i % 3) * 0.4;
+      const s = 2.1 + (i % 3) * 0.35;
       m.scale.set(s, s, 1);
       /* Lift coast clouds above the high-rise deck (~70) so they stay in the sky. */
       m.position.y = 70 + (theme === "coast" ? 90 : 0) + (i % 4) * 22;
@@ -427,12 +391,12 @@
   if (G.TRACK_PALETTES) {
     /* fog toward the horizon band so far things fade into the sky, lighter */
     G.TRACK_PALETTES.suburb.fog = 0xc8e8ff; G.TRACK_PALETTES.suburb.fogDensity = 0.00030;
-    G.TRACK_PALETTES.suburb.clear = 0x74c8ff;
+    G.TRACK_PALETTES.suburb.clear = 0x8fd0ff;
     G.TRACK_PALETTES.graveyard.fog = 0xf2c4e6; G.TRACK_PALETTES.graveyard.fogDensity = 0.00030;
     G.TRACK_PALETTES.graveyard.clear = 0xea98d8;
     G.TRACK_PALETTES.coast = G.TRACK_PALETTES.coast || {};
     G.TRACK_PALETTES.coast.fog = 0xc8e8ff; G.TRACK_PALETTES.coast.fogDensity = 0.00028;
-    G.TRACK_PALETTES.coast.clear = 0x74c8ff;
+    G.TRACK_PALETTES.coast.clear = 0x8fd0ff;
     G.TRACK_PALETTES.coast.hemiSky = 0xe8f6ff; G.TRACK_PALETTES.coast.hemiGround = 0x8a9a88;
     G.TRACK_PALETTES.coast.amb = 0xeef6ff; G.TRACK_PALETTES.coast.grassTint = 0xffffff;
   }
@@ -448,13 +412,8 @@
       else { c.fog = 0xc8e8ff; c.clear = 0x8fd0ff; }
     }
     if (_pal) _pal(theme);
-    if (G.isReal && G.isReal()) {
-      if (G.applyRealLights) G.applyRealLights(theme);
-      if (G.refreshRealSky) G.refreshRealSky();
-    } else {
-      G.applyCelLights(theme);
-      if (G.scene) G.celPass(G.scene, true);
-    }
+    G.applyCelLights(theme);
+    if (G.scene) G.celPass(G.scene, true);
   };
 })(window.TK = window.TK || {});
 /* flat cartoon ground textures (no hatch, no cracks) */
@@ -465,14 +424,13 @@
     const { c, ctx } = G.makeCanvas(S, S);
     const gy = theme === "graveyard";
     const co = theme === "coast";
-    const tw = theme === "town";
-    const rnd = G.seeded(gy ? 77 : co ? 210 : tw ? 314 : 88);
-    ctx.fillStyle = gy ? "#7d5aa8" : co ? "#7cc85a" : tw ? "#86c450" : "#58bc44";
+    const rnd = G.seeded(gy ? 77 : co ? 210 : 88);
+    ctx.fillStyle = gy ? "#7d5aa8" : co ? "#7cc85a" : "#58bc44";
     ctx.fillRect(0, 0, S, S);
     /* a few flat lighter tufts, cel style */
     for (let i = 0; i < 26; i++) {
       const x = rnd() * S, y = rnd() * S;
-      ctx.fillStyle = gy ? "#8c68b6" : co ? "#8ed868" : tw ? (i % 3 ? "#98d25e" : "#e8d070") : "#68c852";
+      ctx.fillStyle = gy ? "#8c68b6" : co ? "#8ed868" : "#68c852";
       ctx.beginPath();
       ctx.ellipse(x, y, 10 + rnd() * 14, 5 + rnd() * 6, 0, 0, Math.PI * 2);
       ctx.fill();

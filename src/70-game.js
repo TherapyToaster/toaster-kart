@@ -9,13 +9,9 @@
 
   G.boot = function () {
     function start() {
-      if (G.applyAutoQuality) G.applyAutoQuality();
       G.fit();
       window.addEventListener("resize", G.fit);
-      window.addEventListener("orientationchange", function () { setTimeout(G.fit, 50); G.fit(); });
-      if (window.visualViewport) {
-        visualViewport.addEventListener("resize", G.fit);
-      }
+      window.addEventListener("orientationchange", G.fit);
       G.buildTrack();
       G.initRenderer();
       G.field = G.makeField();
@@ -23,15 +19,7 @@
       if (G.setCamMode) G.setCamMode("studio");
       G.bindInput();
       last = performance.now();
-      lastFrameEnd = last;
       requestAnimationFrame(loop);
-      /* Some WebViews and headless Chrome stall rAF. Tick slowly so the
-         game stays alive after a tab resume without pinning the CPU. */
-      if (!G._loopWatch) {
-        G._loopWatch = setInterval(function () {
-          if (!looping && performance.now() - lastFrameEnd > 250) loop(performance.now());
-        }, 250);
-      }
     }
     if ((G._texReady || 0) >= (G._texNeed || 0)) start();
     else {
@@ -45,26 +33,16 @@
     }
   };
 
-  let looping = false, lastFrameEnd = 0;
   function loop(ts) {
     requestAnimationFrame(loop);
-    if (looping) return;
-    looping = true;
-    try {
-      const now = ts || performance.now();
-      let dt = (now - last) / 1000;
-      last = now;
-      if (dt > 0.05) dt = 0.05;
-      if (dt < 0) dt = 0;
-      time += dt;
-      G.input.beginFrame();
-      step(dt);
-      if (G.updateWorld) G.updateWorld(dt, time, G.field, phase);
-      if (G.renderFrame) G.renderFrame(phase, G.field, race, time);
-    } finally {
-      lastFrameEnd = performance.now();
-      looping = false;
-    }
+    let dt = (ts - last) / 1000;
+    last = ts;
+    if (dt > 0.05) dt = 0.05;
+    time += dt;
+    G.input.beginFrame();
+    step(dt);
+    if (G.updateWorld) G.updateWorld(dt, time, G.field, phase);
+    if (G.renderFrame) G.renderFrame(phase, G.field, race, time);
   }
 
   function step(dt) {
@@ -74,20 +52,8 @@
     if (G.input.pressed("quality")) {
       G.setQuality(G.quality === "high" ? "low" : "high");
     }
-    if (G.input.pressed("style")) {
-      if (G.toggleStyle) G.toggleStyle();
-    }
-    if (G.input.pressed("tilt")) {
-      G.tiltSteer = !G.tiltSteer;
-      if (G.tiltSteer && G.requestTilt) G.requestTilt();
-      else { G._tiltLeft = false; G._tiltRight = false; }
-    }
     if (phase === "title") {
-      if (G.touchHelp && G.showTouch) return;
-      if (G.input.pressed("start") || G.input.pressed("item")) {
-        if (G.cupPick) G.startCup();
-        startCountdown();
-      }
+      if (G.input.pressed("start") || G.input.pressed("item")) startCountdown();
       if (!G._trackArm) G._trackArm = 0;
       if (time > G._trackArm) {
         if (G.input.down("left")) { if (G.cycleTrack) G.cycleTrack(-1); G._trackArm = time + 0.28; }
@@ -96,24 +62,7 @@
       return;
     }
     if (phase === "finish") {
-      if (G.touchHelp && G.showTouch) return;
       if (G.input.pressed("start") || G.input.pressed("item")) {
-        if (G.cup) {
-          if (G.cup.idx + 1 < G.cup.order.length) {
-            G.cup.idx++;
-            G.selectTrack(G.cup.order[G.cup.idx]);
-            G.resetRace(G.field);
-            startCountdown();
-          } else {
-            G.cup = null;
-            G.selectTrack("grandprix");
-            G.resetRace(G.field);
-            phase = "title";
-            race.phase = "title";
-            if (G.setCamMode) G.setCamMode("studio");
-          }
-          return;
-        }
         G.resetRace(G.field);
         startCountdown();
       }
@@ -149,7 +98,6 @@
           phase = "finish";
           race.phase = "finish";
           G.field.karts.forEach((k) => { if (!k.finished) k.finishTime = race.timer + 5; });
-          if (G.cup) G.scoreCup(G.field);
           G.audio.finish();
           G.audio.setMode("title");
           G.audio.engine(0, false, false);
@@ -159,7 +107,6 @@
   }
 
   function startCountdown() {
-    if (G.dismissTouchHelp) G.dismissTouchHelp();
     G.audio.unlock();
     G.audio.beep("start");
     G.audio.setMode("title");
@@ -174,27 +121,6 @@
     if (G.setCamMode) G.setCamMode("chase");
     if (G.updateWorld) G.updateWorld(0.016, time, G.field, phase);
   }
-
-  /* Grand Prix: every track in catalog order, points per finishing place. */
-  G.CUP_POINTS = [15, 12, 10, 8, 6, 4, 2, 1];
-  G.startCup = function () {
-    const order = (G.TRACK_CATALOG || []).map(function (t) { return t.id; });
-    G.cup = { order: order, idx: 0, pts: {}, last: {} };
-    G.selectTrack(order[0]);
-    G.resetRace(G.field);
-    return G.cup;
-  };
-  G.scoreCup = function (field) {
-    const cup = G.cup;
-    if (!cup || cup.scored === cup.idx) return;
-    cup.scored = cup.idx;
-    cup.last = {};
-    field.karts.forEach(function (k) {
-      const p = G.CUP_POINTS[(k.place || 8) - 1] || 0;
-      cup.last[k.id] = p;
-      cup.pts[k.id] = (cup.pts[k.id] || 0) + p;
-    });
-  };
 
   G.debug = {
     get phase() { return phase; },
@@ -235,9 +161,6 @@
     restoreAfterCompare() { if (G.restoreAfterCompare) G.restoreAfterCompare(); },
 
 
-    pump() {
-      loop(performance.now());
-    },
     tick(seconds, drive) {
       const dt = 1 / 60;
       let left = Math.max(0, seconds || 0);

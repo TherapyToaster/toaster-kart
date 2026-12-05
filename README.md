@@ -2,7 +2,7 @@
 
 A free, just-for-fun 3D kart racer by Coty Lake (Therapy Toaster). Drive Coty's Cybertruck on Monday Errands, Toaster Tide Run, Skullz Graveyard, Toaster Town or Toasty's Prize Floor, or run the Grand Prix. Built with three.js (r160.1, MIT).
 
-Play it live at https://therapytoaster.github.io/tt-live/kart/
+Play it live at https://therapytoaster.github.io/toaster-kart/
 
 ## Layout
 - `src/`: game source modules (concatenated into one file by `build.py`)

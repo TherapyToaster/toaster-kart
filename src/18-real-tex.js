@@ -228,7 +228,7 @@
       zen = "#5a48a0"; mid = "#c090d0"; hor = "#f0d0e0"; ground = "#4a3850";
     } else {
       /* Sunny coastal-NC afternoon: deeper blue zenith, warm hazy horizon. */
-      zen = "#2f68b8"; mid = "#6e9fd0"; hor = "#efe3c4"; ground = "#8a9a58";
+      zen = "#2f68b8"; mid = "#6e9fd0"; hor = "#dfe6ec"; ground = "#8a9488";
     }
     const g = ctx.createLinearGradient(0, 0, 0, H);
     g.addColorStop(0, zen);
@@ -305,14 +305,14 @@
     );
     sc.add(dome);
     const hemiI = (tod === "night") ? 0.25 : (tod === "dusk") ? 0.7 : 0.9;
-    sc.add(new (T.HemisphereLight)(tod === "night" ? 0x8899cc : tod === "dusk" ? 0xffd0a0 : 0xfff2e6, 0x7a7868, hemiI));
-    const sun = new (T.DirectionalLight)(tod === "dusk" ? 0xffc080 : 0xfff3d0, tod === "night" ? 0.15 : 1.35);
+    sc.add(new (T.HemisphereLight)(tod === "night" ? 0x8899cc : tod === "dusk" ? 0xffd0a0 : 0xf0f4fa, 0x77777a, hemiI));
+    const sun = new (T.DirectionalLight)(tod === "dusk" ? 0xffc080 : 0xfff6ea, tod === "night" ? 0.15 : 1.35);
     sun.position.set(12, tod === "dusk" ? 6 : 16, 8);
     sc.add(sun);
     const ground = new (T.Mesh)(
       new (T.CircleGeometry)(40, 24),
       /* TKS: sunlit pale-concrete ground so metals do not mirror a dark olive floor */
-      new (T.MeshStandardMaterial)({ color: tod === "night" ? 0x2a2a34 : 0xbab6a8, roughness: 1, metalness: 0 })
+      new (T.MeshStandardMaterial)({ color: tod === "night" ? 0x2a2a34 : 0xb2b4b5, roughness: 1, metalness: 0 })
     );
     ground.rotation.x = -Math.PI / 2;
     sc.add(ground);
@@ -419,9 +419,11 @@
   };
 
   const TOD = {
-    day:   { amb: 0xfff4ea, ambI: 0.2, hemiSky: 0xf4f2ee, hemiGnd: 0x8a8470, hemiI: 0.44, sun: 0xfff3d6, sunI: 2.15, fill: 0xffe8d2, fillI: 0.2, exp: 1.04, fog: 0xd6d0c4 },
-    dusk:  { amb: 0xffc8a0, ambI: 0.10, hemiSky: 0xffb080, hemiGnd: 0x4a3028, hemiI: 0.28, sun: 0xff9a50, sunI: 1.25, fill: 0x4060a0, fillI: 0.22, exp: 0.88, fog: 0x8a6860 },
-    night: { amb: 0x203050, ambI: 0.06, hemiSky: 0x2a3a68, hemiGnd: 0x101018, hemiI: 0.18, sun: 0xc0d0ff, sunI: 0.22, fill: 0x2040a0, fillI: 0.10, exp: 0.82, fog: 0x12151f },
+    /* TKS3: neutral daylight (was cream/golden): white sun, cool sky fill, grey-blue haze. */
+    day:   { amb: 0xf4f6fa, ambI: 0.5, hemiSky: 0xe8eff8, hemiGnd: 0x8a8984, hemiI: 1.05, sun: 0xfff6e6, sunI: 4.8, fill: 0xdfe8f6, fillI: 0.5, exp: 1.04, fog: 0xc9d3dc },
+    dusk:  { amb: 0xffc8a0, ambI: 0.2, hemiSky: 0xffb080, hemiGnd: 0x4a3028, hemiI: 0.6, sun: 0xff9a50, sunI: 2.8, fill: 0x4060a0, fillI: 0.45, exp: 0.88, fog: 0x8a6860 },
+    /* TKS3: readable moonlit night (road and props visible, still dark). */
+    night: { amb: 0x34456e, ambI: 0.3, hemiSky: 0x4a60a0, hemiGnd: 0x1c1c26, hemiI: 1.15, sun: 0xb8c8ff, sunI: 1.7, fill: 0x2a4aa8, fillI: 0.4, exp: 1.0, fog: 0x161c2a },
   };
 
   G.applyRealLights = function (theme) {
@@ -481,7 +483,8 @@
       }
     }
     if (G._skyStars) G._skyStars.visible = tod === "night";
-    if (G._moon) G._moon.visible = tod === "night" || tod === "dusk";
+    /* TKS3: the sky shader draws the moon/sun disc; the flat quad showed as white slivers */
+    if (G._moon) G._moon.visible = false;
     if (G._comicClouds) G._comicClouds.visible = false;
     if (G.renderer) {
       const env = G.makeSkyEnv(G.renderer, theme, tod);

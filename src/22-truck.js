@@ -69,28 +69,67 @@
     const T = THREE();
     const pmrem = new T.PMREMGenerator(renderer);
     const sc = new T.Scene();
-    sc.add(new T.Mesh(new T.SphereGeometry(40, 32, 16), new T.MeshBasicMaterial({ color: 0x55534f, side: T.BackSide })));
-    const ground = new T.Mesh(new T.CircleGeometry(40, 24), new T.MeshBasicMaterial({ color: 0x77736c }));
+    sc.add(new T.Mesh(new T.SphereGeometry(40, 32, 16), new T.MeshBasicMaterial({ color: 0x545556, side: T.BackSide })));
+    const ground = new T.Mesh(new T.CircleGeometry(40, 24), new T.MeshBasicMaterial({ color: 0x747576 }));
     ground.rotation.x = -Math.PI / 2; ground.position.y = -6; sc.add(ground);
     function box(w, h, x, y, z, col) {
       const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: col, side: T.DoubleSide }));
       m.position.set(x, y, z); m.lookAt(0, 0, 0); sc.add(m);
     }
     box(30, 10, 0, 22, 0, 0xffffff);
-    box(24, 6, 0, 14, 20, 0xf4f0e8);
-    box(24, 6, 0, 14, -20, 0xf4f0e8);
-    box(6, 18, 26, 6, 0, 0xe8e4dc);
-    box(6, 18, -26, 6, 0, 0xe8e4dc);
+    box(24, 6, 0, 14, 20, 0xf2f2f0);
+    box(24, 6, 0, 14, -20, 0xf2f2f0);
+    box(6, 18, 26, 6, 0, 0xe6e6e4);
+    box(6, 18, -26, 6, 0, 0xe6e6e4);
     const env = pmrem.fromScene(sc, 0.03).texture;
     pmrem.dispose();
     G._heroSteelEnv = env;
     return env;
   };
+  /* TKS3: daytime "brushed stainless" studio. The sky env's warm horizon and
+     olive/cream ground made the showroom truck read gold. This one is strictly
+     neutral: cool-white sky dome fading to a grey horizon line, big white soft
+     boxes for crisp panel highlights, mid-grey floor. */
+  G.makeHeroSteelDayEnv = function (renderer) {
+    if (G._heroSteelDayEnv) return G._heroSteelDayEnv;
+    const T = THREE();
+    const pmrem = new T.PMREMGenerator(renderer);
+    const sc = new T.Scene();
+    const dg = new T.SphereGeometry(40, 32, 24);
+    const pos = dg.attributes.position, cols = [];
+    const cTop = new T.Color(0xc6d4e4), cHor = new T.Color(0xe9ecef), cLow = new T.Color(0x6f7275), c = new T.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i) / 40;
+      if (y >= 0) c.copy(cHor).lerp(cTop, Math.pow(y, 0.6));
+      else c.copy(cHor).lerp(cLow, Math.min(1, -y * 5));
+      cols.push(c.r, c.g, c.b);
+    }
+    dg.setAttribute("color", new T.Float32BufferAttribute(cols, 3));
+    sc.add(new T.Mesh(dg, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide })));
+    const ground = new T.Mesh(new T.CircleGeometry(40, 24), new T.MeshBasicMaterial({ color: 0x8a8c8e }));
+    ground.rotation.x = -Math.PI / 2; ground.position.y = -4; sc.add(ground);
+    function box(w, h, x, y, z, col) {
+      const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: col, side: T.DoubleSide }));
+      m.position.set(x, y, z); m.lookAt(0, 0, 0); sc.add(m);
+    }
+    box(26, 8, 4, 24, 0, 0xffffff);
+    box(18, 4, 0, 12, 24, 0xf6f8fa);
+    box(18, 4, 0, 12, -24, 0xf6f8fa);
+    box(4, 12, 28, 5, 6, 0xf0f2f4);
+    const env = pmrem.fromScene(sc, 0.025).texture;
+    pmrem.dispose();
+    G._heroSteelDayEnv = env;
+    return env;
+  };
   G.applyHeroSteelEnv = function (list) {
     const mats = list || G._heroSteel || [];
     if (!mats.length) return;
-    const night = G.timeOfDay === "night" && G.renderer && G.isReal && G.isReal();
-    const env = night ? G.makeHeroSteelEnv(G.renderer) : (G.envMap || null);
+    const real = G.renderer && G.isReal && G.isReal();
+    const night = G.timeOfDay === "night" && real;
+    const dusk = G.timeOfDay === "dusk";
+    const env = night ? G.makeHeroSteelEnv(G.renderer)
+      : (real && !dusk && G.makeHeroSteelDayEnv) ? G.makeHeroSteelDayEnv(G.renderer)
+      : (G.envMap || null);
     mats.forEach(function (m) {
       if (m.envMap !== env) { m.envMap = env; m.needsUpdate = true; }
       m.envMapIntensity = (m.userData.baseEI || 1.05) * (night ? 1.15 : 1);
@@ -830,7 +869,7 @@
          body stays light silver from the chase camera instead of reflecting
          the dark ground and reading charcoal grey. */
       const mat = new T.MeshPhysicalMaterial(Object.assign({
-        color: 0xeeece6, metalness: 0.62, roughness: 0.3,
+        color: 0xe7eaec, metalness: 0.66, roughness: 0.28,
         envMap: G.envMap || null, envMapIntensity: 1.05,
         clearcoat: 0.22, clearcoatRoughness: 0.3,
         map: null,

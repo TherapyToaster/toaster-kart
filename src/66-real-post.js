@@ -85,7 +85,7 @@
   ].join("\n");
 
   const COMP = [
-    "uniform sampler2D tDiffuse; uniform sampler2D tBloom; uniform sampler2D tAO;",
+    "uniform sampler2D tDiffuse; uniform sampler2D tBloom; uniform sampler2D tBloom2; uniform sampler2D tAO; uniform float bloomWide;",
     "uniform vec2 res; uniform float bloomAmt; uniform float vignette; uniform float grade;",
     "uniform float exposure; uniform float useAO; uniform float fxaaOn;",
     "varying vec2 vUv;",
@@ -111,15 +111,27 @@
     "}",
     "void main(){",
     "  vec3 col = (fxaaOn > 0.5) ? fxaa(tDiffuse, vUv) : texture2D(tDiffuse, vUv).rgb;",
+    "  /* TKS3: wide + tight bloom (high tier mixes both mips). */",
     "  vec3 bloom = texture2D(tBloom, vUv).rgb;",
+    "  if (bloomWide > 0.5) bloom = bloom * 0.45 + texture2D(tBloom2, vUv).rgb * 0.6;",
     "  col += bloom * bloomAmt;",
-    "  if (useAO > 0.5) col *= mix(1.0, texture2D(tAO, vUv).r, 0.75);",
+    "  if (useAO > 0.5) {",
+    "    /* 5-tap cross blur on the half-res AO so its 8-sample noise never shows as grain. */",
+    "    vec2 ap = 2.0 / res;",
+    "    float ao = texture2D(tAO, vUv).r * 0.36;",
+    "    ao += texture2D(tAO, vUv + vec2(ap.x, ap.y)).r * 0.16;",
+    "    ao += texture2D(tAO, vUv + vec2(-ap.x, ap.y)).r * 0.16;",
+    "    ao += texture2D(tAO, vUv + vec2(ap.x, -ap.y)).r * 0.16;",
+    "    ao += texture2D(tAO, vUv + vec2(-ap.x, -ap.y)).r * 0.16;",
+    "    col *= mix(1.0, ao, 0.7);",
+    "  }",
     "  col *= exposure;",
-    "  /* Neutral daylight, slight warmth. Dither kills leftover banding. */",
-    "  col = mix(col, col * col * (3.0 - 2.0 * col), 0.08 * grade);",
+    "  /* TKS3: neutral grade. The old warm multiply turned the stainless gold.",
+    "     Gentle S-curve, +4% saturation, a hair of cool in the shadows only. */",
+    "  col = mix(col, col * col * (3.0 - 2.0 * col), 0.10 * grade);",
     "  float g = dot(col, vec3(0.2126,0.7152,0.0722));",
-    "  col = mix(vec3(g), col, 0.98);",
-    "  col *= vec3(1.035, 1.01, 0.97);",
+    "  col = mix(vec3(g), col, 1.04);",
+    "  col += (1.0 - smoothstep(0.0, 0.35, g)) * vec3(-0.004, 0.0, 0.008) * grade;",
     "  float bx = mod(floor(gl_FragCoord.x), 4.0), by = mod(floor(gl_FragCoord.y), 4.0);",
     "  float biv = bx + by * 4.0;",
     "  float bay = 0.0;",
@@ -159,6 +171,8 @@
     const brightRT = makeRT(aw, ah, false, true);
     const blurART = makeRT(aw, ah, false, true);
     const blurBRT = makeRT(Math.max(1, aw >> 1), Math.max(1, ah >> 1), false, true);
+    /* TKS3: ping-pong partner for the quarter-res blur (it used to read and write blurBRT in one pass). */
+    const blurCRT = makeRT(Math.max(1, aw >> 1), Math.max(1, ah >> 1), false, true);
     const aoRT = makeRT(aw, ah, false, false);
     const sc = new (T.Scene)();
     const cam = new (T.OrthographicCamera)(-1, 1, 1, -1, 0, 1);
@@ -169,7 +183,7 @@
       camNear: { value: 0.8 }, camFar: { value: 4200 }, strength: { value: 0.20 },
     };
     const compU = {
-      tDiffuse: { value: null }, tBloom: { value: null }, tAO: { value: null },
+      tDiffuse: { value: null }, tBloom: { value: null }, tBloom2: { value: null }, tAO: { value: null }, bloomWide: { value: 0 },
       res: { value: new (T.Vector2)(w, h) }, bloomAmt: { value: 0.7 },
       vignette: { value: 0.32 }, grade: { value: 1 }, exposure: { value: 1.05 },
       useAO: { value: 0 }, fxaaOn: { value: 1 },
@@ -180,7 +194,7 @@
     const qComp = makeQuad(COMP, compU);
     sc.add(qComp);
     G._realPost = {
-      renderer, sceneRT, brightRT, blurART, blurBRT, aoRT,
+      renderer, sceneRT, brightRT, blurART, blurBRT, blurCRT, aoRT,
       sc, cam, qBright, qBlur, qAO, qComp,
       brightU, blurU, aoU, compU, w, h, aw, ah,
     };
@@ -198,6 +212,7 @@
     P.brightRT.setSize(aw, ah);
     P.blurART.setSize(aw, ah);
     P.blurBRT.setSize(Math.max(1, aw >> 1), Math.max(1, ah >> 1));
+    P.blurCRT.setSize(Math.max(1, aw >> 1), Math.max(1, ah >> 1));
     P.aoRT.setSize(aw, ah);
     P.compU.res.value.set(w, h);
     P.aoU.res.value.set(aw, ah);
@@ -248,11 +263,11 @@
     if (!low) {
       const pxB = 1 / Math.max(P.aw >> 1, 1), pyB = 1 / Math.max(P.ah >> 1, 1);
       P.blurU.tDiffuse.value = P.brightRT.texture;
-      P.blurU.dir.value.set(pxB, 0);
-      renderer.setRenderTarget(P.blurBRT);
+      P.blurU.dir.value.set(pxB * 1.5, 0);
+      renderer.setRenderTarget(P.blurCRT);
       renderer.render(P.sc, P.cam);
-      P.blurU.tDiffuse.value = P.blurBRT.texture;
-      P.blurU.dir.value.set(0, pyB);
+      P.blurU.tDiffuse.value = P.blurCRT.texture;
+      P.blurU.dir.value.set(0, pyB * 1.5);
       renderer.setRenderTarget(P.blurBRT);
       renderer.render(P.sc, P.cam);
     }
@@ -273,7 +288,9 @@
     const pl = G.field && G.field.player;
     const boostGlow = (pl && pl.boostT > 0) ? (pl.boostKind === "lightbar" ? 0.7 : 0.5) : 0.32;
     P.compU.tDiffuse.value = P.sceneRT.texture;
-    P.compU.tBloom.value = low ? P.brightRT.texture : P.blurBRT.texture;
+    P.compU.tBloom.value = P.brightRT.texture;
+    P.compU.tBloom2.value = low ? P.brightRT.texture : P.blurBRT.texture;
+    P.compU.bloomWide.value = low ? 0 : 1;
     P.compU.tAO.value = P.aoRT.texture;
     P.compU.bloomAmt.value = boostGlow * (G.timeOfDay === "night" ? 1.15 : 1.0);
     P.compU.vignette.value = 0.30;

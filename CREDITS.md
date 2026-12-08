@@ -39,3 +39,10 @@ All embedded art is Coty Lake's own, re-encoded small (WebP) by `tools/make_tks_
 - Skullz art (`prize-floor/assets/art/skz-*`, Mr. Toasty's Skullz / Glitched Skullz) and Coty's own SkulRz PFP and Messed and Mixed NFTs (`pit-skulrz*`, `pit-messed*`; the Toaster Pit credits them as Coty's NFTs): Skull Bowl panels and the gallery walls.
 - Toaster Pit slot symbols (`prize-floor/assets/sym/*`): the giant TOASTER PIT reels.
 Buildings, townsfolk, birds, rocket, radio tower, cabinets, claw, prize wheel, bumpers, and tokens are original procedural models. The GIF pack from other artists isn't used in the kart game yet.
+
+## Skullz Graveyard billboard (graphics pass 3)
+- **GLITCHED SKULLZ #014** by **Coty Lake** (his own NFT, from the GLITCHED SKULLZ collection). The web encode from his 2026-12-07 GIF pack additions is copied to `assets/art/glitched-skullz-014.mp4`. `tools/make_skz014.py` packs 8 frames into a small WebP sprite sheet (`src/38-skullz-board-art.js`). It plays on the billboard by the Skullz Graveyard road, which also carries the credit "ART: COTY LAKE".
+- No other piece from the 2026-12-07 pack is used.
+
+## Favicon
+`favicon.ico` and the inline SVG icon (`assets/favicon.svg.txt`) show a toast slice with a little skull. Original, drawn for this game.

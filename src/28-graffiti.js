@@ -249,8 +249,18 @@
 
   function addUnderpassRoof(root, mid, ang, length, span) {
     const T = THREE();
-    const conc = new (T.MeshBasicMaterial)({ color: 0xdfe2f0, toneMapped: false });
-    conc.userData.keepBasic = true; /* flat bright ceiling; a toon underside would always sit in the shadow band */
+    const realU = G.isReal && G.isReal();
+    let conc;
+    if (realU) {
+      /* TKS3: real mode got the cel ceiling (flat unlit white) which blew out
+         into a noisy white band. Lit weathered concrete instead. */
+      const ct = G.makeRealConcreteTexture ? G.makeRealConcreteTexture() : null;
+      if (ct) { ct.wrapS = ct.wrapT = T.RepeatWrapping; ct.repeat.set(Math.max(1, length / 40), 1); }
+      conc = new (T.MeshStandardMaterial)({ color: 0xb4b5b3, map: ct, roughness: 0.92, metalness: 0, emissive: 0x3a3a3c, emissiveIntensity: 0.6 });
+    } else {
+      conc = new (T.MeshBasicMaterial)({ color: 0xdfe2f0, toneMapped: false });
+      conc.userData.keepBasic = true; /* flat bright ceiling; a toon underside would always sit in the shadow band */
+    }
     const slab = new (T.Mesh)(
       new (T.BoxGeometry)(length, 1.4, span),
       conc
@@ -289,7 +299,8 @@
       const pz = mid.y + Math.cos(ang) * s * (span * 0.5 - 1.2);
       const post = new (T.Mesh)(
         new (T.BoxGeometry)(2.2, 15, 2.2),
-        new (T.MeshBasicMaterial)({ color: 0xc4c8da, toneMapped: false })
+        realU ? new (T.MeshStandardMaterial)({ color: 0xa8aaa8, roughness: 0.9, metalness: 0 })
+          : new (T.MeshBasicMaterial)({ color: 0xc4c8da, toneMapped: false })
       );
       post.position.set(px, 7.5, pz);
       post.castShadow = true;

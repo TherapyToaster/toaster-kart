@@ -205,7 +205,7 @@
       if (G.isReal && G.isReal()) G._comicClouds.visible = false;
     }
     if (G._skyStars && G.isReal && G.isReal()) G._skyStars.visible = (G.timeOfDay === "night");
-    if (G._moon && G.isReal && G.isReal()) G._moon.visible = (G.timeOfDay === "night" || G.timeOfDay === "dusk");
+    if (G._moon && G.isReal && G.isReal()) G._moon.visible = false;
   }
 
   function _ensureWorldRoot() {
@@ -244,6 +244,7 @@
     return m;
   }
   function _populateTheme() {
+    G._skzTick = null;
     const mats = G.mats;
     const root = G._worldRoot || scene;
     const kit = G.track && G.KIT_THEMES && G.KIT_THEMES[G.track.theme];
@@ -251,6 +252,7 @@
       kit.populate(root, mats, G.track);
     } else if (G.track && G.track.theme === "graveyard") {
       if (G.populateGraveyardHorizon) G.populateGraveyardHorizon(root, mats, G.track);
+      if (G.addSkullzBillboard) G.addSkullzBillboard(root, G.track, 0.135, -1);
     } else if (G.track && G.track.theme === "coast") {
       if (G.populateSurfCity) G.populateSurfCity(root, mats, G.track);
     } else {
@@ -258,6 +260,7 @@
       if (G.populateBirds) G.populateBirds(root, G.track);
     }
     if (G.scatterRealGrass && !(kit && kit.noGrass)) G.scatterRealGrass(root, G.track);
+    if (G.addRealDepthLayers) G.addRealDepthLayers(root, G.track);
     if (G.dressDensity) G.dressDensity(root, mats, G.track);
   }
   G.rebuildTrackWorld = function () {
@@ -1545,6 +1548,8 @@
     }
     _tickExtras(dt, time, field);
     if (field) _syncComicBursts(field, dt);
+    if (G.tickRealFX) G.tickRealFX(dt, time, field, phase);
+    if (G._skzTick) G._skzTick(time);
     if (G.tickScenery) G.tickScenery(dt, time);
     if (G.tickTideWorld) G.tickTideWorld(dt, time);
     if (G._kitTick) G._kitTick(dt, time, field, phase);
@@ -1624,22 +1629,26 @@
       drawShortcut(ctx, G.shortcutT);
     }
     /* comic speed lines — ink streaks from the frame edges */
-    if (camMode !== "freeze" && !G._hideHud && field && field.player && (field.player.speed > 155 || field.player.boostT > 0) && phase === "race") {
+    /* TKS3: realistic mode only streaks while boosting, and only at the frame
+       edges (they used to cross the road and the sky at every cruise speed). */
+    const realLines = G.isReal && G.isReal();
+    const wantLines = field && field.player && (realLines ? field.player.boostT > 0 : (field.player.speed > 155 || field.player.boostT > 0));
+    if (camMode !== "freeze" && !G._hideHud && wantLines && phase === "race") {
       const boost = field.player.boostT > 0;
-      const n = boost ? 28 : 16;
+      const n = realLines ? 18 : (boost ? 28 : 16);
       ctx.save();
       ctx.lineCap = "round";
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2 + (i * 0.37) + time * (boost ? 0.8 : 0.25);
-        const r0 = 260 + (i * 53) % 120;
-        const r1 = r0 + (boost ? 160 : 90);
-        ctx.strokeStyle = boost ? "rgba(255,255,255,0.75)" : "rgba(255,255,255,0.45)";
-        ctx.lineWidth = boost ? 4 : 2.5;
+        const r0 = (realLines ? 380 : 260) + (i * 53) % 120;
+        const r1 = r0 + (boost ? (realLines ? 130 : 160) : 90);
+        ctx.strokeStyle = realLines ? "rgba(255,255,255,0.32)" : (boost ? "rgba(255,255,255,0.75)" : "rgba(255,255,255,0.45)");
+        ctx.lineWidth = realLines ? 2 : (boost ? 4 : 2.5);
         ctx.beginPath();
         ctx.moveTo(HW / 2 + Math.cos(a) * r0, HH / 2 + Math.sin(a) * r0);
         ctx.lineTo(HW / 2 + Math.cos(a) * r1, HH / 2 + Math.sin(a) * r1);
         ctx.stroke();
-        if (boost) {
+        if (boost && !realLines) {
           ctx.strokeStyle = "rgba(255, 240, 160, 0.45)";
           ctx.lineWidth = 1.6;
           ctx.stroke();
@@ -2412,9 +2421,14 @@
       crumb: 0xe0a050, butter: 0xffe860, dirt: 0xf0e2b8, jam: 0xff3040, splash: 0x7ad8ff,
     };
     const max = G.quality === "low" ? 24 : comicBurstPool.length;
+    /* TKS3: realistic mode draws sparks/embers as glowing particles (67-real-fx.js);
+       comic stars stay for hits, butter, jam and splashes. */
+    const realB = G.isReal && G.isReal();
     let i = 0;
-    for (; i < parts.length && i < max; i++) {
-      const p = parts[i], m = comicBurstPool[i];
+    for (let j = 0; j < parts.length && i < max; j++) {
+      const p = parts[j];
+      if (realB && (p.kind === "spark" || p.kind === "glitch" || p.kind === "crumb")) continue;
+      const m = comicBurstPool[i++];
       m.visible = true;
       m.position.set(p.x, p.z || 3, p.y);
       const s = 0.7 + (p.life / (p.max || 0.6)) * 1.6;

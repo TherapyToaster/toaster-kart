@@ -29,6 +29,8 @@ js_parts = [f"/* ==== three.min.js (r160.1, MIT) ==== */\n{three}"]
 for path in sorted(SRC.glob("*.js")):
     js_parts.append(f"/* ==== {path.name} ==== */\n" + path.read_text())
 js = "\n\n".join(js_parts)
+# TKS3: toast-with-a-skull favicon (inline, so file:// and Pages never 404)
+FAVICON = (ROOT / "assets" / "favicon.svg.txt").read_text().strip()
 
 html = f"""<!DOCTYPE html>
 <html lang="en">
@@ -38,6 +40,9 @@ html = f"""<!DOCTYPE html>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Mr. Toasty's CyberToaster Kart</title>
+<meta name="version" content="v0.6.0">
+<link rel="icon" type="image/svg+xml" href="{FAVICON}">
+<link rel="alternate icon" href="favicon.ico">
 <style>
 {CSS}
 </style>

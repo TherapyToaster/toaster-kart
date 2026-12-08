@@ -44,7 +44,7 @@
     const T = THREE();
     tod = tod || G.timeOfDay || "day";
     const pal = {
-      day:   { zen: 0x3a7cc8, mid: 0x6ea0d0, hor: 0xe2d6b8, gnd: 0xd8d0bc, sun: 0xfff1c8, sunDir: [0.35, 0.62, 0.45] },
+      day:   { zen: 0x2f72c4, mid: 0x6ea2d4, hor: 0xd6e0e8, gnd: 0xc8cdd0, sun: 0xfff4dc, sunDir: [0.35, 0.62, 0.45] },
       dusk:  { zen: 0x2a3a78, mid: 0xc06070, hor: 0xffb070, gnd: 0x3a4030, sun: 0xffb060, sunDir: [0.72, 0.22, 0.35] },
       night: { zen: 0x0b1228, mid: 0x162448, hor: 0x3a2a40, gnd: 0x1a1c18, sun: 0xe8e8ff, sunDir: [0.3, 0.7, 0.2] },
     }[tod] || { zen: 0x3a7cc8, mid: 0x7eadd8, hor: 0xefe6d0, gnd: 0x8a9460, sun: 0xfff1c8, sunDir: [0.35, 0.62, 0.45] };
@@ -100,9 +100,13 @@
         "    n = n * 0.7 + fbm(cuv * 2.1 + 13.0) * 0.3;",
         "    float mask = smoothstep(0.06, 0.18, h) * smoothstep(0.85, 0.45, h);",
         "    float cld = smoothstep(0.50, 0.72, n) * mask * cloudAmt;",
-        "    vec3 ccol = mix(vec3(1.0, 0.98, 0.94), sunColor, 0.12 + (1.0 - h) * 0.15);",
+        "    /* TKS3: shaded cloud bellies so the cumulus has volume, not flat white smears */",
+        "    float shade = smoothstep(0.50, 0.80, fbm(cuv * 1.6 + vec2(3.1, -1.7)));",
+        "    vec3 ccol = mix(vec3(1.0, 0.99, 0.97), sunColor, 0.10 + (1.0 - h) * 0.12);",
+        "    ccol = mix(ccol, ccol * vec3(0.78, 0.82, 0.88), shade * 0.55 * (1.0 - isNight));",
         "    col = mix(col, ccol, cld);",
         "  }",
+        "  if (isNight > 0.5) col += sunColor * smoothstep(0.99900, 0.99935, mu) * 0.95;",
         "  if (isNight > 0.5 && h > 0.15) {",
         "    float st = step(0.996, hash21(floor(d.xz * 80.0)));",
         "    col += vec3(st);",
@@ -129,22 +133,33 @@
       color: 0x4a4740,
       roughness: 0.96,
       metalness: 0.0,
-      envMapIntensity: 0.02,
+      envMapIntensity: 0.12,
       dithering: true,
     });
     mat.onBeforeCompile = function (shader) {
-      shader.vertexShader = "varying vec2 vRoadUv;\nvarying float vRoadDist;\n" + shader.vertexShader;
+      shader.vertexShader = "varying vec2 vRoadUv;\nvarying float vRoadDist;\nvarying vec2 vRoadW;\n" + shader.vertexShader;
       shader.vertexShader = shader.vertexShader.replace(
         "#include <fog_vertex>",
-        "#include <fog_vertex>\n vRoadUv = uv;\n vRoadDist = length(mvPosition.xyz);"
+        "#include <fog_vertex>\n vRoadUv = uv;\n vRoadDist = length(mvPosition.xyz);\n vRoadW = (modelMatrix * vec4(transformed, 1.0)).xz;"
       );
-      shader.fragmentShader = "varying vec2 vRoadUv;\nvarying float vRoadDist;\n" + shader.fragmentShader;
+      shader.fragmentShader = "varying vec2 vRoadUv;\nvarying float vRoadDist;\nvarying vec2 vRoadW;\n" + noiseFn() + "\n" + shader.fragmentShader;
       shader.fragmentShader = shader.fragmentShader.replace(
         "#include <color_fragment>",
         [
           "#include <color_fragment>",
-          "diffuseColor.rgb = vec3(0.22, 0.21, 0.185);",
+          "diffuseColor.rgb = vec3(0.285, 0.284, 0.276);",
           "float rdist = vRoadDist;",
+          "/* TKS3: world-space asphalt life: resurfaced patches, darker tire lanes, tar snakes. */",
+          "float macro = vnoise(vRoadW * 0.011) * 0.65 + vnoise(vRoadW * 0.037 + 7.0) * 0.35;",
+          "diffuseColor.rgb *= 0.9 + macro * 0.2;",
+          "float patchN = vnoise(vRoadW * 0.006 + 31.0);",
+          "float patchM = smoothstep(0.70, 0.72, patchN);",
+          "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.155, 0.155, 0.152), patchM * 0.85);",
+          "float lanes = (1.0 - smoothstep(0.03, 0.09, abs(vRoadUv.x - 0.31))) + (1.0 - smoothstep(0.03, 0.09, abs(vRoadUv.x - 0.69)));",
+          "diffuseColor.rgb *= 1.0 - lanes * 0.10;",
+          "float tarN = vnoise(vRoadW * vec2(0.045, 0.06) + 3.0);",
+          "float tar = (1.0 - smoothstep(0.0, 0.006, abs(tarN - 0.5))) * smoothstep(90.0, 20.0, vRoadDist);",
+          "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12, 0.12, 0.125), tar * 0.45);",
           "float close = smoothstep(55.0, 10.0, rdist);",
           "float midF = smoothstep(220.0, 40.0, rdist);",
           "float u = vRoadUv.x, v = vRoadUv.y;",
@@ -166,10 +181,13 @@
           "#include <roughnessmap_fragment>",
           "float cl2 = smoothstep(40.0, 8.0, vRoadDist);",
           "roughnessFactor = clamp(roughnessFactor + cl2 * 0.04 * (fract(sin(dot(vRoadUv, vec2(41.2, 9.1))) * 90314.0) - 0.5), 0.05, 1.0);",
+          "/* polished tire lanes and fresh tar catch a soft sheen */",
+          "float lanesR = (1.0 - smoothstep(0.03, 0.09, abs(vRoadUv.x - 0.31))) + (1.0 - smoothstep(0.03, 0.09, abs(vRoadUv.x - 0.69)));",
+          "roughnessFactor = clamp(roughnessFactor - lanesR * 0.16 - tar * 0.35, 0.35, 1.0);",
         ].join("\n")
       );
     };
-    mat.customProgramCacheKey = function () { return "real3-road-v1"; };
+    mat.customProgramCacheKey = function () { return "real3-road-v2"; };
     return mat;
   };
 

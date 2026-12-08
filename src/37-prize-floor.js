@@ -456,7 +456,8 @@
     const lights = [];
     [[0.0, 0xff2bd6], [0.25, 0x00f0ff], [0.5, 0xffd400], [0.75, 0x7a3cff]].forEach(function (l) {
       const p = T.pointAt(l[0] * T.total + 60);
-      const pl = new (THREE().PointLight)(l[1], 2.2, 360, 1.2);
+      /* TKS3: r160 lights are physical; 2.2 cd at 40 m was invisible. */
+      const pl = new (THREE().PointLight)(l[1], 150, 420, 1.2);
       pl.position.set(p.x, 40, p.y);
       grp.add(pl);
       lights.push(pl);
@@ -486,7 +487,7 @@
       });
       reels.forEach(function (r, i) { r.position.y = 12 + ((i % 3) * 6 + time * (6 + (i / 3 | 0)) ) % 18; });
       pats.forEach(function (p, i) { p.position.y = Math.abs(Math.sin(time * 4 + i)) * 0.5; });
-      lights.forEach(function (l, i) { l.intensity = 2.0 + Math.sin(time * 1.3 + i * 1.7) * 0.5; });
+      lights.forEach(function (l, i) { l.intensity = 140 + Math.sin(time * 1.3 + i * 1.7) * 30; });
     };
   }
 
@@ -496,7 +497,7 @@
   G.KIT_THEMES.arcade.groundTex = groundTex;
   G.KIT_THEMES.arcade.noGrass = true;
   /* night race: a purple neon wash so karts still read */
-  G.KIT_THEMES.arcade.lights = { amb: 0x6a58a0, ambI: 0.22, hemiSky: 0x8a6ad0, hemiGnd: 0x2a1840, hemiI: 0.55,
-    sun: 0xb8c4ff, sunI: 0.55, fill: 0xff4ad0, fillI: 0.25, exp: 1.0, fog: 0x160c26 };
+  G.KIT_THEMES.arcade.lights = { amb: 0x6a58a0, ambI: 0.45, hemiSky: 0x8a6ad0, hemiGnd: 0x2a1840, hemiI: 1.5,
+    sun: 0xc8d0ff, sunI: 1.6, fill: 0xff4ad0, fillI: 0.7, exp: 1.05, fog: 0x1c1030 };
   G.buildPrizeFloorTrack = build;
 })(window.TK = window.TK || {});

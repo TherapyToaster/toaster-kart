@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Mr. Toasty's CyberToaster Kart</title>
-<meta name="version" content="v0.6.1">
+<meta name="version" content="v0.6.2">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><path d='M10 30C4 30 4 10 20 9c4-5 20-5 24 0 16 1 16 21 10 21v26a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4z' fill='%239a5a1c'/><path d='M15 31c-5 0-5-15 8-16 3-4 15-4 18 0 13 1 13 16 8 16v23a2 2 0 0 1-2 2H17a2 2 0 0 1-2-2z' fill='%23f2c46a'/><path d='M32 22c-9 0-14 6-14 13 0 4 2 7 5 9v6h18v-6c3-2 5-5 5-9 0-7-5-13-14-13z' fill='%23fbf7ee'/><circle cx='26' cy='35' r='4.2' fill='%2314110f'/><circle cx='38' cy='35' r='4.2' fill='%2314110f'/><path d='M32 40l-2.5 4h5z' fill='%2314110f'/><path d='M27 47v3M32 47v3M37 47v3' stroke='%2314110f' stroke-width='1.8'/></svg>">
 <link rel="alternate icon" href="favicon.ico">
 <style>
@@ -9073,7 +9073,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       id: "graveyard", theme: "graveyard",
       displayName: "Skullz Graveyard", shortName: "Skullz Graveyard",
       size: SIZE, map, typ, path, total, boosts, props, items, checks, jumps,
-      roadW: ROAD_W, dealership: null, openShortcut, restoreShortcut, stampRoad,
+      roadW: ROAD_W, gateGuide: 30, dealership: null, openShortcut, restoreShortcut, stampRoad,
       typeAt(x, y) { return getT(x, y); },
       onRoad(x, y) {
         const t = getT(x, y);
@@ -12999,6 +12999,14 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         if (k._scI >= pts.length) k._scDone = true;
         else target = pts[k._scI];
       }
+    }
+    /* Skullz Graveyard: the start line sits on a tight corner. A rival that cuts the
+       inside never gets behind the line, so its lap would not count. Aim at the
+       path point just before the line until the kart is behind it. */
+    if (T.gateGuide && T.checks && k.nextCheck >= T.checks.length && k.nextCheck % T.checks.length === 0 &&
+        k.s > T.total - 260 && (k._alongStart == null || k._alongStart >= 0)) {
+      const g0 = T.pointAt(0), gp = T.pointAt(T.total - T.gateGuide);
+      if ((k.x - g0.x) * g0.dx + (k.y - g0.y) * g0.dy >= -2) target = gp;
     }
     const want = Math.atan2(target.y - k.y, target.x - k.x);
     const err = G.angWrap(want - k.ang);

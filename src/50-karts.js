@@ -166,6 +166,14 @@
         else target = pts[k._scI];
       }
     }
+    /* Skullz Graveyard: the start line sits on a tight corner. A rival that cuts the
+       inside never gets behind the line, so its lap would not count. Aim at the
+       path point just before the line until the kart is behind it. */
+    if (T.gateGuide && T.checks && k.nextCheck >= T.checks.length && k.nextCheck % T.checks.length === 0 &&
+        k.s > T.total - 260 && (k._alongStart == null || k._alongStart >= 0)) {
+      const g0 = T.pointAt(0), gp = T.pointAt(T.total - T.gateGuide);
+      if ((k.x - g0.x) * g0.dx + (k.y - g0.y) * g0.dy >= -2) target = gp;
+    }
     const want = Math.atan2(target.y - k.y, target.x - k.x);
     const err = G.angWrap(want - k.ang);
     /* err < 0 means the target is clockwise, which is screen-left from the chase cam. */

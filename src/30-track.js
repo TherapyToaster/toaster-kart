@@ -649,7 +649,7 @@
       id: "graveyard", theme: "graveyard",
       displayName: "Skullz Graveyard", shortName: "Skullz Graveyard",
       size: SIZE, map, typ, path, total, boosts, props, items, checks, jumps,
-      roadW: ROAD_W, dealership: null, openShortcut, restoreShortcut, stampRoad,
+      roadW: ROAD_W, gateGuide: 30, dealership: null, openShortcut, restoreShortcut, stampRoad,
       typeAt(x, y) { return getT(x, y); },
       onRoad(x, y) {
         const t = getT(x, y);

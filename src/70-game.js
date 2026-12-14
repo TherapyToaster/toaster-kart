@@ -17,6 +17,7 @@
         visualViewport.addEventListener("resize", G.fit);
       }
       G.buildTrack();
+      if (G.keepPropsOffRoad) G.keepPropsOffRoad(G.track);
       G.initRenderer();
       G.field = G.makeField();
       if (G.rebuildKartMeshes) G.rebuildKartMeshes();

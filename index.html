@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Mr. Toasty's CyberToaster Kart</title>
-<meta name="version" content="v0.6.0">
+<meta name="version" content="v0.6.1">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><path d='M10 30C4 30 4 10 20 9c4-5 20-5 24 0 16 1 16 21 10 21v26a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4z' fill='%239a5a1c'/><path d='M15 31c-5 0-5-15 8-16 3-4 15-4 18 0 13 1 13 16 8 16v23a2 2 0 0 1-2 2H17a2 2 0 0 1-2-2z' fill='%23f2c46a'/><path d='M32 22c-9 0-14 6-14 13 0 4 2 7 5 9v6h18v-6c3-2 5-5 5-9 0-7-5-13-14-13z' fill='%23fbf7ee'/><circle cx='26' cy='35' r='4.2' fill='%2314110f'/><circle cx='38' cy='35' r='4.2' fill='%2314110f'/><path d='M32 40l-2.5 4h5z' fill='%2314110f'/><path d='M27 47v3M32 47v3M37 47v3' stroke='%2314110f' stroke-width='1.8'/></svg>">
 <link rel="alternate icon" href="favicon.ico">
 <style>
@@ -13946,6 +13946,29 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     list.push({ id: "grandprix", name: "Grand Prix", short: "Grand Prix", gp: true, laps: list.length });
     return list;
   };
+  /* Polish: a few scenery props (broken fence, bare tree, shrubs, mailbox) were
+     placed relative to one stretch of road but landed on another stretch that
+     runs close by. Slide any such prop out past the road edge. Ramps and signs
+     are deliberately beside or on the road, so they stay put. */
+  G.keepPropsOffRoad = function (T) {
+    if (!T || !T.props || !T.nearestS || !T.pointAt) return 0;
+    const half = (T.roadW || 90) / 2 + 3;
+    let moved = 0;
+    T.props.forEach(function (pr) {
+      if (/^(ramp|sign)$/.test(pr.kind)) return;
+      for (let it = 0; it < 6; it++) {
+        const q = T.pointAt(T.nearestS(pr.x, pr.y));
+        let dx = pr.x - q.x, dy = pr.y - q.y;
+        const d = Math.hypot(dx, dy);
+        if (d >= half && !(T.onRoad && T.onRoad(pr.x, pr.y))) break;
+        if (d < 0.001) { dx = -q.dy; dy = q.dx; } else { dx /= d; dy /= d; }
+        const push = Math.max(half - d, 6) + 1;
+        pr.x += dx * push; pr.y += dy * push;
+        if (it === 0) moved++;
+      }
+    });
+    return moved;
+  };
   G.selectTrack = function (id) {
     if (G.thawCam) G.thawCam();
     if (!id || !G.buildTrack) return;
@@ -13958,6 +13981,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     G.cupPick = false;
     if (G.trackId === id && G.track) return G.track;
     G.buildTrack(id);
+    if (G.keepPropsOffRoad) G.keepPropsOffRoad(G.track);
     if (G.race) G.race.laps = (G.track && G.track.laps) || 3;
     /* TKS: each track brings its own time of day (Prize Floor is a night race). */
     if (G.isReal && G.isReal() && G.setTimeOfDay) {
@@ -17189,6 +17213,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         visualViewport.addEventListener("resize", G.fit);
       }
       G.buildTrack();
+      if (G.keepPropsOffRoad) G.keepPropsOffRoad(G.track);
       G.initRenderer();
       G.field = G.makeField();
       if (G.rebuildKartMeshes) G.rebuildKartMeshes();

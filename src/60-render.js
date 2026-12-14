@@ -293,6 +293,29 @@
     list.push({ id: "grandprix", name: "Grand Prix", short: "Grand Prix", gp: true, laps: list.length });
     return list;
   };
+  /* Polish: a few scenery props (broken fence, bare tree, shrubs, mailbox) were
+     placed relative to one stretch of road but landed on another stretch that
+     runs close by. Slide any such prop out past the road edge. Ramps and signs
+     are deliberately beside or on the road, so they stay put. */
+  G.keepPropsOffRoad = function (T) {
+    if (!T || !T.props || !T.nearestS || !T.pointAt) return 0;
+    const half = (T.roadW || 90) / 2 + 3;
+    let moved = 0;
+    T.props.forEach(function (pr) {
+      if (/^(ramp|sign)$/.test(pr.kind)) return;
+      for (let it = 0; it < 6; it++) {
+        const q = T.pointAt(T.nearestS(pr.x, pr.y));
+        let dx = pr.x - q.x, dy = pr.y - q.y;
+        const d = Math.hypot(dx, dy);
+        if (d >= half && !(T.onRoad && T.onRoad(pr.x, pr.y))) break;
+        if (d < 0.001) { dx = -q.dy; dy = q.dx; } else { dx /= d; dy /= d; }
+        const push = Math.max(half - d, 6) + 1;
+        pr.x += dx * push; pr.y += dy * push;
+        if (it === 0) moved++;
+      }
+    });
+    return moved;
+  };
   G.selectTrack = function (id) {
     if (G.thawCam) G.thawCam();
     if (!id || !G.buildTrack) return;
@@ -305,6 +328,7 @@
     G.cupPick = false;
     if (G.trackId === id && G.track) return G.track;
     G.buildTrack(id);
+    if (G.keepPropsOffRoad) G.keepPropsOffRoad(G.track);
     if (G.race) G.race.laps = (G.track && G.track.laps) || 3;
     /* TKS: each track brings its own time of day (Prize Floor is a night race). */
     if (G.isReal && G.isReal() && G.setTimeOfDay) {

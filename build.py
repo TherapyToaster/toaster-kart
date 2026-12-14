@@ -40,7 +40,7 @@ html = f"""<!DOCTYPE html>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Mr. Toasty's CyberToaster Kart</title>
-<meta name="version" content="v0.6.0">
+<meta name="version" content="v0.6.1">
 <link rel="icon" type="image/svg+xml" href="{FAVICON}">
 <link rel="alternate icon" href="favicon.ico">
 <style>

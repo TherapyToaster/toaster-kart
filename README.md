@@ -12,7 +12,7 @@ Play it live at https://therapytoaster.github.io/toaster-kart/
 - `vendor/`: three.js
 
 ## Branches
-- `main`: current game (v0.6.0)
+- `main`: current game (v0.6.1)
 - `tide-run`: snapshot of the earlier Toaster Tide Run (Surf City) track branch, from the former `toaster-kart-tide` folder
 
 ## Left out of this repo

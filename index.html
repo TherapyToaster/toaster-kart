@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Mr. Toasty's CyberToaster Kart</title>
-<meta name="version" content="v0.6.2">
+<meta name="version" content="v0.6.3">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><path d='M10 30C4 30 4 10 20 9c4-5 20-5 24 0 16 1 16 21 10 21v26a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4z' fill='%239a5a1c'/><path d='M15 31c-5 0-5-15 8-16 3-4 15-4 18 0 13 1 13 16 8 16v23a2 2 0 0 1-2 2H17a2 2 0 0 1-2-2z' fill='%23f2c46a'/><path d='M32 22c-9 0-14 6-14 13 0 4 2 7 5 9v6h18v-6c3-2 5-5 5-9 0-7-5-13-14-13z' fill='%23fbf7ee'/><circle cx='26' cy='35' r='4.2' fill='%2314110f'/><circle cx='38' cy='35' r='4.2' fill='%2314110f'/><path d='M32 40l-2.5 4h5z' fill='%2314110f'/><path d='M27 47v3M32 47v3M37 47v3' stroke='%2314110f' stroke-width='1.8'/></svg>">
 <link rel="alternate icon" href="favicon.ico">
 <style>
@@ -6879,6 +6879,18 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const a = along(pct, side, 70 + (i % 6) * 18);
       const puff = new (THREE().Mesh)(new (THREE().SphereGeometry)(16, 8, 6), fogMat);
       puff.scale.set(1.8 + (i % 3) * 0.6, 0.22 + (i % 4) * 0.05, 1.2 + (i % 3) * 0.4);
+      /* Polish v0.6.3: the puff near the start corner was placed beside one stretch of
+         road but landed on the road that runs past the start line. Slide any puff whose
+         centre sits on the road out past the road edge. */
+      if (Tck.onRoad && Tck.onRoad(a.x, a.z)) {
+        for (let it = 0; it < 6 && Tck.onRoad(a.x, a.z); it++) {
+          const q = Tck.pointAt(Tck.nearestS(a.x, a.z));
+          let ox = a.x - q.x, oz = a.z - q.y;
+          const dd = Math.hypot(ox, oz) || 1;
+          a.x += ox / dd * 8 + (dd < 0.01 ? 8 : 0); a.z += oz / dd * 8;
+          if (!Tck.onRoad(a.x, a.z)) { a.x += ox / dd * 6; a.z += oz / dd * 6; }
+        }
+      }
       puff.position.set(a.x, 1.6, a.z);
       puff.renderOrder = 2;
       fogGroup.add(puff);

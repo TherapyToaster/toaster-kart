@@ -795,6 +795,18 @@
       const a = along(pct, side, 70 + (i % 6) * 18);
       const puff = new (THREE().Mesh)(new (THREE().SphereGeometry)(16, 8, 6), fogMat);
       puff.scale.set(1.8 + (i % 3) * 0.6, 0.22 + (i % 4) * 0.05, 1.2 + (i % 3) * 0.4);
+      /* Polish v0.6.3: the puff near the start corner was placed beside one stretch of
+         road but landed on the road that runs past the start line. Slide any puff whose
+         centre sits on the road out past the road edge. */
+      if (Tck.onRoad && Tck.onRoad(a.x, a.z)) {
+        for (let it = 0; it < 6 && Tck.onRoad(a.x, a.z); it++) {
+          const q = Tck.pointAt(Tck.nearestS(a.x, a.z));
+          let ox = a.x - q.x, oz = a.z - q.y;
+          const dd = Math.hypot(ox, oz) || 1;
+          a.x += ox / dd * 8 + (dd < 0.01 ? 8 : 0); a.z += oz / dd * 8;
+          if (!Tck.onRoad(a.x, a.z)) { a.x += ox / dd * 6; a.z += oz / dd * 6; }
+        }
+      }
       puff.position.set(a.x, 1.6, a.z);
       puff.renderOrder = 2;
       fogGroup.add(puff);

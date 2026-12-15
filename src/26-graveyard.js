@@ -795,20 +795,40 @@
       const a = along(pct, side, 70 + (i % 6) * 18);
       const puff = new (THREE().Mesh)(new (THREE().SphereGeometry)(16, 8, 6), fogMat);
       puff.scale.set(1.8 + (i % 3) * 0.6, 0.22 + (i % 4) * 0.05, 1.2 + (i % 3) * 0.4);
-      /* Polish v0.6.3: the puff near the start corner was placed beside one stretch of
-         road but landed on the road that runs past the start line. Slide any puff whose
-         centre sits on the road out past the road edge. */
-      if (Tck.onRoad && Tck.onRoad(a.x, a.z)) {
-        for (let it = 0; it < 6 && Tck.onRoad(a.x, a.z); it++) {
-          const q = Tck.pointAt(Tck.nearestS(a.x, a.z));
-          let ox = a.x - q.x, oz = a.z - q.y;
-          const dd = Math.hypot(ox, oz) || 1;
-          a.x += ox / dd * 8 + (dd < 0.01 ? 8 : 0); a.z += oz / dd * 8;
-          if (!Tck.onRoad(a.x, a.z)) { a.x += ox / dd * 6; a.z += oz / dd * 6; }
+      /* Polish v0.6.4: check the puff's whole footprint (centre plus its largest
+         horizontal radius) against every stretch of road, not just its centre.
+         Slide it straight away from the nearest road until the footprint clears
+         the road edge; if no room is found, hide the puff. */
+      let fogHide = false;
+      {
+        const fr = 16 * Math.max(1.8 + (i % 3) * 0.6, 1.2 + (i % 3) * 0.4) + 3;
+        const need = (Tck.roadW || 88) / 2 + fr;
+        const path = Tck.path;
+        const nearest = function (x, z) {
+          let bd = 1e15, bp = path[0];
+          for (let k = 0; k < path.length; k++) {
+            const q = path[k], d = (q.x - x) * (q.x - x) + (q.y - z) * (q.y - z);
+            if (d < bd) { bd = d; bp = q; }
+          }
+          return { d: Math.sqrt(bd), q: bp };
+        };
+        let ok = false;
+        for (let it = 0; it < 24; it++) {
+          const n = nearest(a.x, a.z);
+          if (n.d >= need) { ok = true; break; }
+          let ox = a.x - n.q.x, oz = a.z - n.q.y;
+          const dd = Math.hypot(ox, oz);
+          if (dd < 0.01) { ox = -n.q.dy; oz = n.q.dx; } else { ox /= dd; oz /= dd; }
+          const push = need - n.d + 0.5;
+          a.x += ox * push; a.z += oz * push;
         }
+        if (!ok) ok = nearest(a.x, a.z).d >= need;
+        /* hide only if the footprint still reaches the road; missing the small margin is fine */
+        fogHide = !ok && nearest(a.x, a.z).d < need - 3;
       }
       puff.position.set(a.x, 1.6, a.z);
       puff.renderOrder = 2;
+      puff.visible = !fogHide;
       fogGroup.add(puff);
     }
 
